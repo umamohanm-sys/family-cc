@@ -1,32 +1,35 @@
-# React + TypeScript + Vite
+# Zen Family
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Shared tasks, one family calendar, goals and habits, and a private journal for every member of the family. Part of [Zen Studios](https://zenstudios.io).
 
-Currently, two official plugins are available:
+Live at **https://family.zenstudios.io** (once deployed).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## How it works
 
-## React Compiler
+- **Sign-in** goes through Zen Auth (`auth.zenstudios.io`). The session cookie is shared by every `*.zenstudios.io` app, so one Zen Studios account works everywhere.
+- **Families.** The first person to sign in starts a family and becomes a parent. Parents invite others from the Family tab; each invite has a 6-character code and a link (`/?invite=CODE`) that works for 14 days.
+- **Data** lives in the shared Supabase project (`rqrncajjwzsvvguvglxq`), in three tables defined in [`supabase/schema.sql`](supabase/schema.sql):
+  - `fam_groups` — one row per family
+  - `fam_memberships` — which account belongs to which family, and its role
+  - `fam_items` — every task, event, goal, habit, journal entry, etc., one JSON row each
+- **Privacy is enforced by the database**, not just the app: row-level security limits each family's rows to its members, and a journal entry is readable only by its author unless it is shared with parents or the whole family. Only parents can change members, invitations or the family name.
+- **Sync.** The app keeps a local copy (works offline), sends only the records that changed, and receives other members' changes live through Supabase Realtime.
+- **Demo.** "Try the demo" loads a sample family that stays in the browser and is never uploaded.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Development
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm ci
+npm run dev      # local dev server
+npm test         # sync logic checks
+npm run lint
+npm run build    # type-check + production build into dist/
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Deploying
+
+Cloudflare Worker **`zen-family`** (static assets, see `wrangler.jsonc`) on the custom domain `family.zenstudios.io`. Workers Builds deploys on every push to `main`.
+
+## Design
+
+Uses the Zen Studios "warm cards" design system shared with zenstudios.io and the Learn apps — tokens are in `src/index.css`.

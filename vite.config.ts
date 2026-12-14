@@ -4,38 +4,30 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
-  server: {
-    allowedHosts: true,
-  },
-  preview: {
-    allowedHosts: true,
-  },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg'],
+      includeAssets: ['icon.svg', 'icons/*.png'],
       manifest: {
-        name: 'Family Command Center',
-        short_name: 'FamilyHub',
-        description: 'Shared Family Productivity, Tasks, Calendar, Habits & Private Journal PWA',
-        theme_color: '#4F46E5',
-        background_color: '#F8FAFC',
+        name: 'Zen Family',
+        short_name: 'Zen Family',
+        description: 'Shared tasks, calendar, habits and private journals for the whole family.',
+        theme_color: '#FCFBF8',
+        background_color: '#FCFBF8',
         display: 'standalone',
         orientation: 'portrait-primary',
         start_url: '/',
         icons: [
-          {
-            src: 'icon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
-            purpose: 'any maskable',
-          },
+          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icons/icon-512-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        navigateFallbackDenylist: [/^\/api\//],
       },
     }),
   ],

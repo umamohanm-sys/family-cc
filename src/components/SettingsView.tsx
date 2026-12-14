@@ -1,14 +1,32 @@
 import React, { useRef, useState } from 'react';
-import { Bell, Database, Download, RefreshCw, ShieldCheck, Upload } from 'lucide-react';
-import { useApp } from '../context/AppContext';
-import { isSupabaseConfigured } from '../lib/supabase';
-import type { NotificationPreferences } from '../types';
+import { Download, RefreshCw, Upload } from 'lucide-react';
+import { DEFAULT_PREFS, useApp } from '../context/AppContext';
+import type { MemberRole, NotificationPreferences } from '../types';
+
+const Toggle: React.FC<{ label: string; checked: boolean; onChange: (v: boolean) => void }> = ({
+  label,
+  checked,
+  onChange,
+}) => (
+  <label className="py-3 flex items-center justify-between gap-4 cursor-pointer text-sm">
+    <span>{label}</span>
+    <input
+      type="checkbox"
+      role="switch"
+      checked={checked}
+      onChange={(e) => onChange(e.target.checked)}
+      className="w-5 h-5 shrink-0"
+    />
+  </label>
+);
 
 export const SettingsView: React.FC = () => {
   const {
     state,
     currentMember,
+    isDemo,
     updateNotificationPrefs,
+    updateMemberRoleAndPerms,
     exportBackupJSON,
     restoreBackupJSON,
     resetDemoData,
@@ -16,42 +34,29 @@ export const SettingsView: React.FC = () => {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
-
-  const prefs: NotificationPreferences = state.notificationPrefs[currentMember.id] || {
-    taskReminders: true,
-    overdueAlerts: true,
-    eventReminders: true,
-    dailyPlanning: true,
-    journalReminders: true,
-    weeklySummary: true,
-    parentCompletionAlerts: true,
-    pushEnabled: false,
-  };
+  const prefs: NotificationPreferences = state.notificationPrefs[currentMember.id] || DEFAULT_PREFS;
+  const isParent = currentMember.role === 'parent';
 
   const handleEnablePush = async () => {
     if (!('Notification' in window)) {
-      setStatusMsg('Browser notifications are not supported on this device.');
+      setStatusMsg('This browser doesn’t support notifications.');
       return;
     }
     const res = await Notification.requestPermission();
     if (res === 'granted') {
       updateNotificationPrefs({ pushEnabled: true });
-      new Notification('Family Command Center', {
-        body: 'Push notifications are now enabled for your device!',
-      });
-      setStatusMsg('Push notifications enabled.');
+      setStatusMsg('Notifications are on for this device.');
     } else {
-      setStatusMsg('Notification permission was denied.');
+      setStatusMsg('Notifications were blocked. You can allow them in your browser settings.');
     }
   };
 
-  const handleDownloadBackup = () => {
-    const json = exportBackupJSON();
-    const blob = new Blob([json], { type: 'application/json' });
+  const handleDownload = () => {
+    const blob = new Blob([exportBackupJSON()], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `family-command-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `zen-family-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -61,127 +66,127 @@ export const SettingsView: React.FC = () => {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      const ok = restoreBackupJSON(String(reader.result || ''));
-      setStatusMsg(ok ? 'Backup restored successfully.' : 'Invalid backup file.');
+      setStatusMsg(restoreBackupJSON(String(reader.result || '')) ? 'Backup restored.' : 'That file isn’t a Zen Family backup.');
     };
     reader.readAsText(file);
   };
 
+  const reminders: { key: keyof NotificationPreferences; label: string }[] = [
+    { key: 'taskReminders', label: 'Tasks due soon' },
+    { key: 'overdueAlerts', label: 'Overdue tasks' },
+    { key: 'eventReminders', label: 'Calendar events' },
+    { key: 'journalReminders', label: 'Evening journal reminder' },
+    { key: 'weeklySummary', label: 'Weekly summary' },
+    ...(isParent ? [{ key: 'parentCompletionAlerts' as const, label: 'When someone finishes a task' }] : []),
+  ];
+
   return (
-    <div className="space-y-6 max-w-3xl mx-auto">
+    <div className="space-y-5 max-w-2xl mx-auto">
+      <h1 className="text-3xl font-extrabold">Settings</h1>
+
       {statusMsg && (
-        <div className="p-3 rounded-lg bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-900 text-indigo-700 dark:text-indigo-300 text-xs font-semibold">
+        <p role="status" className="px-4 py-3 rounded-2xl bg-zen-mint text-sm font-medium">
           {statusMsg}
-        </div>
+        </p>
       )}
 
-      <section className="surface-card rounded-2xl p-5 space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold flex items-center gap-2">
-              <Bell className="w-4 h-4 accent-text" />
-              Notifications & Reminders
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Configure reminders for {currentMember.displayName}.
-            </p>
-          </div>
-          <button
-            onClick={handleEnablePush}
-            className="btn-tactile px-3.5 py-2 rounded-lg accent-bg text-xs font-semibold shrink-0"
-          >
-            {prefs.pushEnabled ? 'Push Enabled' : 'Enable Browser Push'}
+      <section className="surface-card p-6">
+        <div className="flex items-center justify-between gap-3 pb-2">
+          <h2 className="text-lg font-bold">Reminders</h2>
+          <button onClick={handleEnablePush} className="btn-tactile btn-ghost px-4 py-2 text-xs font-semibold">
+            {prefs.pushEnabled ? 'Notifications on' : 'Turn on notifications'}
           </button>
         </div>
-
-        <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
-          {(
-            [
-              { key: 'taskReminders', label: 'Upcoming task reminders' },
-              { key: 'overdueAlerts', label: 'Overdue task alerts' },
-              { key: 'eventReminders', label: 'Calendar event reminders' },
-              { key: 'dailyPlanning', label: 'Morning daily planning reminder' },
-              { key: 'journalReminders', label: 'Evening journal reflection reminder' },
-              { key: 'weeklySummary', label: 'Weekly progress summary' },
-              ...(currentMember.role === 'parent'
-                ? [
-                    {
-                      key: 'parentCompletionAlerts',
-                      label: 'Notify when family members complete key tasks',
-                    },
-                  ]
-                : []),
-            ] as { key: keyof NotificationPreferences; label: string }[]
-          ).map((item) => (
-            <label
+        <div className="divide-y divide-slate-100">
+          {reminders.map((item) => (
+            <Toggle
               key={item.key}
-              className="py-3 flex items-center justify-between cursor-pointer text-sm"
-            >
-              <span>{item.label}</span>
-              <input
-                type="checkbox"
-                checked={Boolean(prefs[item.key])}
-                onChange={(e) => updateNotificationPrefs({ [item.key]: e.target.checked })}
-                className="w-4 h-4"
-              />
-            </label>
+              label={item.label}
+              checked={Boolean(prefs[item.key])}
+              onChange={(v) => updateNotificationPrefs({ [item.key]: v })}
+            />
           ))}
         </div>
       </section>
 
-      <section className="surface-card rounded-2xl p-5 space-y-3">
-        <h2 className="text-base font-bold flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-emerald-600" />
-          Supabase Cloud Sync & Auth
-        </h2>
-        <p className="text-xs text-stone-600 dark:text-zinc-300 leading-relaxed max-w-[65ch]">
-          Status:{' '}
-          <strong className={isSupabaseConfigured ? 'text-emerald-600' : 'text-amber-600'}>
-            {isSupabaseConfigured
-              ? 'Connected to Supabase'
-              : 'Local Offline & Multi-Tab Sync Mode'}
-          </strong>
-          . To connect your live Supabase project, copy <code>.env.example</code> to{' '}
-          <code>.env.local</code>, add <code>VITE_SUPABASE_URL</code> and{' '}
-          <code>VITE_SUPABASE_ANON_KEY</code>, and run <code>supabase/schema.sql</code> in the
-          Supabase SQL Editor.
-        </p>
-      </section>
+      {isParent && state.members.length > 1 && (
+        <section className="surface-card p-6">
+          <h2 className="text-lg font-bold pb-2">Family members</h2>
+          <ul className="divide-y divide-slate-100">
+            {state.members
+              .filter((m) => m.id !== currentMember.id)
+              .map((m) => (
+                <li key={m.id} className="py-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+                  <span className="flex items-center gap-2 font-semibold">
+                    <span>{m.avatarEmoji}</span>
+                    {m.displayName}
+                  </span>
+                  <span className="flex items-center gap-4">
+                    <label className="flex items-center gap-2 text-xs text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={m.permissions.canAssignTasks}
+                        onChange={(e) =>
+                          updateMemberRoleAndPerms(m.id, m.role, { ...m.permissions, canAssignTasks: e.target.checked })
+                        }
+                        className="w-4 h-4"
+                      />
+                      Can assign tasks
+                    </label>
+                    <select
+                      aria-label={`${m.displayName}’s role`}
+                      value={m.role}
+                      onChange={(e) => {
+                        const role = e.target.value as MemberRole;
+                        updateMemberRoleAndPerms(m.id, role, {
+                          canAssignTasks: role === 'parent' || m.permissions.canAssignTasks,
+                          canCreateFamilyEvents: true,
+                          canInvite: role === 'parent',
+                        });
+                      }}
+                      className="px-3 py-1.5 border border-slate-300 bg-white text-xs"
+                    >
+                      <option value="member">Member</option>
+                      <option value="parent">Parent</option>
+                    </select>
+                  </span>
+                </li>
+              ))}
+          </ul>
+        </section>
+      )}
 
-      <section className="surface-card rounded-2xl p-5 space-y-4">
-        <h2 className="text-base font-bold flex items-center gap-2">
-          <Database className="w-4 h-4 accent-text" />
-          Backup, Recovery & Demo Reset
-        </h2>
-        <div className="flex flex-wrap gap-3">
-          <button
-            onClick={handleDownloadBackup}
-            className="btn-tactile px-4 py-2 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-[#FAF9F6] dark:hover:bg-zinc-800 text-xs font-semibold flex items-center gap-1.5"
-          >
-            <Download className="w-4 h-4" /> Export JSON Backup
+      <section className="surface-card p-6 space-y-3">
+        <h2 className="text-lg font-bold">Your data</h2>
+        <p className="text-sm text-slate-500">
+          {isDemo
+            ? 'The demo family lives only in this browser.'
+            : 'Your family’s data is saved to your Zen Studios account and syncs to every member’s devices.'}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button onClick={handleDownload} className="btn-tactile btn-ghost px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5">
+            <Download className="w-4 h-4" /> Download a copy
           </button>
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="btn-tactile px-4 py-2 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-[#FAF9F6] dark:hover:bg-zinc-800 text-xs font-semibold flex items-center gap-1.5"
-          >
-            <Upload className="w-4 h-4" /> Restore from Backup
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="application/json"
-            onChange={handleRestore}
-            className="hidden"
-          />
-          <button
-            onClick={() => {
-              resetDemoData();
-              setStatusMsg('Sample family data restored.');
-            }}
-            className="btn-tactile px-4 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center gap-1.5"
-          >
-            <RefreshCw className="w-4 h-4" /> Reset Sample Data
-          </button>
+          {isDemo && (
+            <>
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="btn-tactile btn-ghost px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                <Upload className="w-4 h-4" /> Restore
+              </button>
+              <input ref={fileInputRef} type="file" accept="application/json" onChange={handleRestore} className="hidden" />
+              <button
+                onClick={() => {
+                  resetDemoData();
+                  setStatusMsg('Demo family reset.');
+                }}
+                className="btn-tactile px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 text-rose-700 hover:bg-rose-50"
+              >
+                <RefreshCw className="w-4 h-4" /> Reset demo
+              </button>
+            </>
+          )}
         </div>
       </section>
     </div>

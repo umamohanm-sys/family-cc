@@ -85,40 +85,23 @@ export const CalendarView: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="surface-card rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="inline-flex p-1 rounded-lg bg-slate-100 dark:bg-white/[0.05]">
+          <div className="seg" role="group" aria-label="View">
             {(['month', 'week', 'day'] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => setViewMode(m)}
-                className={`btn-tactile px-3 py-1.5 rounded-md text-xs font-semibold capitalize ${
-                  viewMode === m
-                    ? 'bg-white dark:bg-zinc-800 text-indigo-700 dark:text-indigo-300 border border-stone-200/80 dark:border-zinc-700'
-                    : 'text-slate-500'
-                }`}
-              >
+              <button key={m} aria-pressed={viewMode === m} onClick={() => setViewMode(m)} className="capitalize">
                 {m}
               </button>
             ))}
           </div>
-
-          <div className="inline-flex p-1 rounded-lg bg-slate-100 dark:bg-white/[0.05]">
+          <div className="seg" role="group" aria-label="Show">
             {[
-              { id: 'all', label: 'All Events' },
-              { id: 'family', label: 'Family-Wide' },
+              { id: 'all', label: 'All' },
+              { id: 'family', label: 'Everyone' },
               { id: 'personal', label: 'Personal' },
-            ].map((s) => (
-              <button
-                key={s.id}
-                onClick={() => setScopeFilter(s.id as typeof scopeFilter)}
-                className={`btn-tactile px-2.5 py-1.5 rounded-md text-xs font-semibold ${
-                  scopeFilter === s.id
-                    ? 'bg-white dark:bg-zinc-800 border border-stone-200/80 dark:border-zinc-700'
-                    : 'text-slate-500'
-                }`}
-              >
-                {s.label}
+            ].map((sc) => (
+              <button key={sc.id} aria-pressed={scopeFilter === sc.id} onClick={() => setScopeFilter(sc.id as typeof scopeFilter)}>
+                {sc.label}
               </button>
             ))}
           </div>
@@ -129,16 +112,17 @@ export const CalendarView: React.FC = () => {
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-xs tabular-nums"
+            aria-label="Date"
+            className="px-3 py-2 border border-slate-300 bg-white text-xs tabular-nums"
           />
           <button
             onClick={() => {
               setEventDate(selectedDate);
               setModalOpen(true);
             }}
-            className="btn-tactile px-3.5 py-2 rounded-lg accent-bg text-xs font-semibold flex items-center gap-1.5"
+            className="btn-tactile px-3.5 py-2 rounded-full accent-bg text-xs font-semibold flex items-center gap-1.5"
           >
-            <Plus className="w-4 h-4" /> New Event
+            <Plus className="w-4 h-4" /> New event
           </button>
         </div>
       </div>
@@ -161,7 +145,7 @@ export const CalendarView: React.FC = () => {
                   return (
                     <div
                       key={`e-${idx}`}
-                      className="h-20 rounded-lg bg-slate-50 dark:bg-white/[0.04]/40"
+                      className="h-20 rounded-2xl bg-slate-50"
                     />
                   );
                 const dayEvts = visibleEvents.filter((e) => e.eventDate === cell);
@@ -171,12 +155,12 @@ export const CalendarView: React.FC = () => {
                   <button
                     key={cell}
                     onClick={() => setSelectedDate(cell)}
-                    className={`btn-tactile min-h-20 p-1.5 rounded-lg border text-left flex flex-col ${
+                    className={`btn-tactile min-h-20 p-1.5 rounded-2xl border text-left flex flex-col ${
                       isSelected
-                        ? 'border-indigo-500 bg-teal-50/50 dark:bg-teal-950/30'
+                        ? 'border-zen-ink bg-white'
                         : isToday
-                        ? 'border-amber-400 bg-amber-50/30 dark:bg-amber-950/20'
-                        : 'border-stone-100 dark:border-zinc-800 hover:border-stone-300'
+                        ? 'border-zen-coral bg-zen-peach/40'
+                        : 'border-stone-100 hover:border-stone-300'
                     }`}
                   >
                     <span className="text-[11px] font-bold tabular-nums">
@@ -188,8 +172,8 @@ export const CalendarView: React.FC = () => {
                           key={e.id}
                           className={`text-[10px] px-1 py-0.5 rounded truncate ${
                             e.isFamilyWide
-                              ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300'
-                              : 'bg-stone-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                              ? 'bg-zen-peach text-slate-800'
+                              : 'bg-stone-100 text-zinc-700'
                           }`}
                         >
                           {e.title}
@@ -209,22 +193,23 @@ export const CalendarView: React.FC = () => {
 
           {/* Selected Day Agenda */}
           <div className="surface-card rounded-2xl p-4 space-y-3">
-            <div className="font-bold text-sm">Agenda — {formatFriendlyDate(selectedDate)}</div>
+            <h2 className="font-bold text-lg">{formatFriendlyDate(selectedDate)}</h2>
             {selectedDayEvents.length === 0 ? (
               <p className="text-xs text-slate-500 py-6 text-center">
-                No events scheduled on this day.
+                Nothing scheduled.
               </p>
             ) : (
               selectedDayEvents.map((evt) => (
                 <div
                   key={evt.id}
-                  className="p-3 rounded-lg bg-slate-50 dark:bg-white/[0.04]/70 border border-stone-200/80 dark:border-zinc-800 space-y-1.5"
+                  className={`p-4 rounded-3xl space-y-1 ${evt.isFamilyWide ? 'bg-zen-peach' : 'bg-slate-50'}`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold">{evt.title}</span>
+                    <span className="text-sm font-bold min-w-0">{evt.title}</span>
                     <button
                       onClick={() => deleteEvent(evt.id)}
-                      className="text-slate-400 hover:text-rose-600"
+                      aria-label={`Delete ${evt.title}`}
+                      className="text-slate-400 hover:text-rose-600 shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -237,13 +222,9 @@ export const CalendarView: React.FC = () => {
                       <MapPin className="w-3 h-3" /> {evt.location}
                     </div>
                   )}
-                  <div className="flex items-center gap-1.5 pt-1">
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-white dark:bg-zinc-800 border border-slate-200 dark:border-white/10 font-semibold">
-                      {evt.isFamilyWide ? 'Family' : 'Personal'}
-                    </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-white dark:bg-zinc-800 border border-slate-200 dark:border-white/10">
-                      {evt.category}
-                    </span>
+                  <div className="text-[11px] text-slate-500">
+                    {evt.isFamilyWide ? 'Everyone' : 'Personal'}
+                    {evt.category !== 'Family' && ` · ${evt.category}`}
                   </div>
                 </div>
               ))
@@ -259,10 +240,10 @@ export const CalendarView: React.FC = () => {
             return (
               <div
                 key={d}
-                className={`bg-white dark:bg-[#161920] border rounded-xl p-3 space-y-2 ${
+                className={`bg-white border rounded-xl p-3 space-y-2 ${
                   d === today
-                    ? 'border-indigo-500'
-                    : 'border-slate-200/80 dark:border-white/10'
+                    ? 'border-zen-coral'
+                    : 'border-slate-200/80'
                 }`}
               >
                 <div className="text-xs font-bold">{formatFriendlyDate(d)}</div>
@@ -272,7 +253,7 @@ export const CalendarView: React.FC = () => {
                   evts.map((e) => (
                     <div
                       key={e.id}
-                      className="p-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-stone-200/70 dark:border-zinc-800 text-xs space-y-0.5"
+                      className="p-2 rounded-lg bg-slate-50 border border-stone-200/70 text-xs space-y-0.5"
                     >
                       <div className="font-semibold">{e.title}</div>
                       <div className="text-[10px] text-slate-500 tabular-nums">
@@ -289,14 +270,14 @@ export const CalendarView: React.FC = () => {
 
       {viewMode === 'day' && (
         <div className="surface-card rounded-2xl p-5 space-y-3">
-          <h3 className="font-bold text-base">Schedule for {formatFriendlyDate(selectedDate)}</h3>
+          <h3 className="font-bold text-base">{formatFriendlyDate(selectedDate)}</h3>
           {selectedDayEvents.length === 0 ? (
             <p className="text-sm text-slate-500">No events on {selectedDate}.</p>
           ) : (
             selectedDayEvents.map((e) => (
               <div
                 key={e.id}
-                className="flex items-center justify-between p-4 rounded-lg border border-slate-200/80 dark:border-white/10"
+                className="flex items-center justify-between p-4 rounded-2xl border border-slate-200/80"
               >
                 <div>
                   <div className="font-bold text-sm">{e.title}</div>
@@ -304,11 +285,11 @@ export const CalendarView: React.FC = () => {
                     {formatTime12h(e.startTime)} · {e.durationMinutes} mins · {e.location || 'No location'}
                   </div>
                   {e.description && (
-                    <p className="text-xs text-stone-600 dark:text-zinc-300 mt-1">{e.description}</p>
+                    <p className="text-xs text-stone-600 mt-1">{e.description}</p>
                   )}
                 </div>
-                <span className="text-xs px-2.5 py-1 rounded-full bg-teal-50 dark:bg-teal-950/60 text-indigo-700 dark:text-indigo-300 font-semibold">
-                  {e.isFamilyWide ? 'Family-Wide' : 'Personal'}
+                <span className="text-xs px-2.5 py-1 rounded-full bg-zen-peach font-semibold shrink-0">
+                  {e.isFamilyWide ? 'Everyone' : 'Personal'}
                 </span>
               </div>
             ))
@@ -321,7 +302,7 @@ export const CalendarView: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="animate-surface-enter surface-card rounded-2xl w-full max-w-md p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-bold">Add Calendar Event</h3>
+              <h3 className="text-base font-bold">New event</h3>
               <button onClick={() => setModalOpen(false)}>
                 <X className="w-5 h-5 text-slate-400" />
               </button>
@@ -332,20 +313,20 @@ export const CalendarView: React.FC = () => {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Event title (e.g., Soccer Practice)"
-                className="w-full px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm"
+                className="w-full px-3.5 py-2 rounded-2xl border border-slate-200 bg-slate-50 text-sm"
               />
               <div className="grid grid-cols-2 gap-3">
                 <input
                   type="date"
                   value={eventDate}
                   onChange={(e) => setEventDate(e.target.value)}
-                  className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm"
+                  className="px-3 py-2 rounded-2xl border border-slate-200 bg-slate-50 text-sm"
                 />
                 <input
                   type="time"
                   value={startTime}
                   onChange={(e) => setStartTime(e.target.value)}
-                  className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm"
+                  className="px-3 py-2 rounded-2xl border border-slate-200 bg-slate-50 text-sm"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -353,7 +334,7 @@ export const CalendarView: React.FC = () => {
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   placeholder="Location"
-                  className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm"
+                  className="px-3 py-2 rounded-2xl border border-slate-200 bg-slate-50 text-sm"
                 />
                 <input
                   type="number"
@@ -362,14 +343,14 @@ export const CalendarView: React.FC = () => {
                   value={durationMinutes}
                   onChange={(e) => setDurationMinutes(Number(e.target.value))}
                   placeholder="Duration (min)"
-                  className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm"
+                  className="px-3 py-2 rounded-2xl border border-slate-200 bg-slate-50 text-sm"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value as CalendarEvent['category'])}
-                  className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-xs"
+                  className="px-3 py-2 rounded-2xl border border-slate-200 bg-slate-50 text-xs"
                 >
                   {EVENT_CATEGORIES.map((c) => (
                     <option key={c} value={c}>
@@ -380,7 +361,7 @@ export const CalendarView: React.FC = () => {
                 <select
                   value={recurrence}
                   onChange={(e) => setRecurrence(e.target.value as CalendarEvent['recurrence'])}
-                  className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-xs"
+                  className="px-3 py-2 rounded-2xl border border-slate-200 bg-slate-50 text-xs"
                 >
                   <option value="none">One-time</option>
                   <option value="daily">Daily</option>
@@ -417,7 +398,7 @@ export const CalendarView: React.FC = () => {
                         className={`btn-tactile px-2.5 py-1 rounded-full text-xs border ${
                           sel
                             ? 'bg-teal-700 text-white border-teal-700'
-                            : 'border-slate-200 dark:border-white/10'
+                            : 'border-slate-200'
                         }`}
                       >
                         {m.displayName}
@@ -432,20 +413,20 @@ export const CalendarView: React.FC = () => {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Notes..."
-                className="w-full px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm"
+                className="w-full px-3.5 py-2 rounded-2xl border border-slate-200 bg-slate-50 text-sm"
               />
 
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="btn-tactile px-4 py-2 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-semibold"
+                  className="btn-tactile px-4 py-2 rounded-full border border-slate-200 text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="btn-tactile px-5 py-2 rounded-lg accent-bg text-xs font-semibold"
+                  className="btn-tactile px-5 py-2 rounded-full accent-bg text-xs font-semibold"
                 >
                   Save Event
                 </button>

@@ -1,0 +1,17 @@
+{
+  "name": "zen-family",
+  "compatibility_date": "2026-12-14",
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [
+    {
+      "pattern": "family.zenstudios.io",
+      "custom_domain": true
+    }
+  ]
+}

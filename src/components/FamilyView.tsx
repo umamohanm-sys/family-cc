@@ -1,426 +1,277 @@
-import React, { useMemo, useState } from 'react';
-import {
-  Activity,
-  CheckCircle2,
-  Copy,
-  Eye,
-  Filter,
-  Shield,
-  UserPlus,
-  Users,
-  X,
-} from 'lucide-react';
+import React, { useState } from 'react';
+import { Check, Copy, UserPlus, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import type { MemberRole, TaskCategory } from '../types';
-import { formatFriendlyDate, formatRelativeTime, todayISO } from '../utils/dateUtils';
-
-const CATEGORIES: TaskCategory[] = [
-  'Chores',
-  'Homework',
-  'Reading',
-  'Exercise',
-  'Health',
-  'Errands',
-  'Personal',
-  'Family',
-];
+import type { AgeGroup, Invitation, MemberRole } from '../types';
+import { addDaysISO, calculateStreak, formatRelativeTime, todayISO } from '../utils/dateUtils';
 
 export const FamilyView: React.FC = () => {
-  const {
-    state,
-    currentMember,
-    setActiveTab,
-    setInspectingMemberId,
-    createInvitation,
-    updateMemberRoleAndPerms,
-  } = useApp();
+  const { state, currentMember, setActiveTab, setInspectingMemberId, createInvitation } = useApp();
 
-  const [memberFilter, setMemberFilter] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'pending' | 'overdue'>('all');
-  const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [inviteOpen, setInviteOpen] = useState(false);
   const [invName, setInvName] = useState('');
-  const [invEmail, setInvEmail] = useState('');
   const [invRole, setInvRole] = useState<MemberRole>('member');
-  const [invAge, setInvAge] = useState<'adult' | 'teen' | 'child'>('child');
-  const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const [invAge, setInvAge] = useState<AgeGroup>('child');
+  const [created, setCreated] = useState<Invitation | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
 
   const today = todayISO();
+  const weekAgo = addDaysISO(today, -6);
   const isParent = currentMember.role === 'parent';
+  const canInvite = isParent || currentMember.permissions.canInvite;
 
-  const filteredTasks = useMemo(() => {
-    return state.tasks
-      .filter((t) => (memberFilter === 'all' ? true : t.assignedTo.includes(memberFilter)))
-      .filter((t) => {
-        if (statusFilter === 'completed') return t.status === 'completed';
-        if (statusFilter === 'pending') return t.status !== 'completed';
-        if (statusFilter === 'overdue') return t.dueDate < today && t.status !== 'completed';
-        return true;
-      })
-      .filter((t) => (categoryFilter === 'all' ? true : t.category === categoryFilter));
-  }, [state.tasks, memberFilter, statusFilter, categoryFilter, today]);
+  // This week at a glance (formerly the Reports tab)
+  const weekTasks = state.tasks.filter((t) => t.dueDate >= weekAgo && t.dueDate <= today);
+  const weekDone = weekTasks.filter((t) => t.status === 'completed').length;
+  const bestStreak = state.habits.reduce((max, h) => {
+    const dates = new Set(state.habitLogs.filter((l) => l.habitId === h.id).map((l) => l.loggedDate));
+    return Math.max(max, calculateStreak(dates, today));
+  }, 0);
+  const goalsReached = state.goals.filter((g) => g.status === 'completed').length;
+  const goalsActive = state.goals.filter((g) => g.status === 'active').length;
+
+  const pendingInvites = state.invitations.filter((i) => i.status === 'pending');
+
+  const inviteLink = (token: string) => `${window.location.origin}/?invite=${token}`;
+
+  const copy = async (token: string) => {
+    try {
+      await navigator.clipboard.writeText(inviteLink(token));
+      setCopied(token);
+      setTimeout(() => setCopied(null), 2000);
+    } catch {
+      // Clipboard blocked: the code is shown on screen to copy by hand.
+    }
+  };
 
   const handleInvite = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!invName.trim() || !invEmail.trim()) return;
-    createInvitation(invEmail.trim(), invName.trim(), invRole, invAge);
+    if (!invName.trim()) return;
+    setCreated(createInvitation(invName.trim(), invRole, invAge));
     setInvName('');
-    setInvEmail('');
+  };
+
+  const closeInvite = () => {
     setInviteOpen(false);
+    setCreated(null);
   };
 
-  const copyInviteLink = (token: string) => {
-    const url = `${window.location.origin}/?token=${token}`;
-    navigator.clipboard.writeText(url);
-    setCopiedToken(token);
-    setTimeout(() => setCopiedToken(null), 2000);
-  };
-
-  const completedTodayCount = state.tasks.filter(
-    (t) => t.dueDate === today && t.status === 'completed'
-  ).length;
-  const pendingCount = state.tasks.filter((t) => t.status !== 'completed').length;
-  const overdueCount = state.tasks.filter(
-    (t) => t.dueDate < today && t.status !== 'completed'
-  ).length;
+  const field = 'w-full px-4 py-2.5 border border-slate-300 bg-white text-sm';
 
   return (
     <div className="space-y-6">
-      <div className="surface-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold flex items-center gap-2">
-            <Users className="w-5 h-5 accent-text" />
-            {state.family.name} — Command Center
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5 tabular-nums">
-            {completedTodayCount} completed today · {pendingCount} pending · {overdueCount} overdue
+          <h1 className="text-3xl font-extrabold">{state.family.name}</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            {state.members.length} {state.members.length === 1 ? 'member' : 'members'}
           </p>
         </div>
-        {(isParent || currentMember.permissions.canInvite) && (
+        {canInvite && (
           <button
             onClick={() => setInviteOpen(true)}
-            className="btn-tactile px-4 py-2 rounded-lg accent-bg text-xs font-semibold flex items-center gap-1.5 self-start sm:self-auto"
+            className="btn-tactile accent-bg px-4 py-2 text-sm font-semibold inline-flex items-center gap-1.5"
           >
-            <UserPlus className="w-4 h-4" /> Invite Member
+            <UserPlus className="w-4 h-4" /> Invite
           </button>
         )}
       </div>
 
-      {/* Member Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <section aria-label="This week" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="rounded-[28px] bg-zen-mint p-5">
+          <div className="text-sm font-semibold text-slate-600">Tasks done this week</div>
+          <div className="font-display text-4xl font-extrabold mt-1 tabular-nums">
+            {weekDone}
+            <span className="text-xl text-slate-500">/{weekTasks.length}</span>
+          </div>
+        </div>
+        <div className="rounded-[28px] bg-zen-peach p-5">
+          <div className="text-sm font-semibold text-slate-600">Best habit streak</div>
+          <div className="font-display text-4xl font-extrabold mt-1 tabular-nums">
+            {bestStreak}
+            <span className="text-xl text-slate-500"> {bestStreak === 1 ? 'day' : 'days'}</span>
+          </div>
+        </div>
+        <div className="rounded-[28px] bg-zen-lilac p-5">
+          <div className="text-sm font-semibold text-slate-600">Goals reached</div>
+          <div className="font-display text-4xl font-extrabold mt-1 tabular-nums">
+            {goalsReached}
+            <span className="text-xl text-slate-500"> · {goalsActive} active</span>
+          </div>
+        </div>
+      </section>
+
+      <section aria-label="Members" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {state.members.map((m) => {
           const mTasks = state.tasks.filter((t) => t.assignedTo.includes(m.id));
           const mDone = mTasks.filter((t) => t.status === 'completed').length;
           const mOverdue = mTasks.filter((t) => t.dueDate < today && t.status !== 'completed').length;
           const pct = mTasks.length ? Math.round((mDone / mTasks.length) * 100) : 0;
-          const mGoals = state.goals.filter((g) => g.ownerId === m.id);
-
-          return (
-            <div
-              key={m.id}
-              className="surface-card rounded-2xl p-4 space-y-3"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0"
-                    style={{ backgroundColor: m.avatarColor }}
-                  >
-                    {m.displayName.slice(0, 2).toUpperCase()}
-                  </span>
-                  <div>
-                    <div className="text-sm font-bold">{m.displayName}</div>
-                    <div className="text-[11px] text-slate-500 capitalize">
-                      {m.role} · {m.ageGroup}
-                    </div>
+          const clickable = isParent && m.id !== currentMember.id;
+          const body = (
+            <>
+              <div className="flex items-center gap-3">
+                <span
+                  className="w-11 h-11 rounded-full flex items-center justify-center text-xl shrink-0"
+                  style={{ backgroundColor: `${m.avatarColor}26` }}
+                >
+                  {m.avatarEmoji}
+                </span>
+                <div className="min-w-0">
+                  <div className="font-bold truncate">
+                    {m.displayName}
+                    {m.id === currentMember.id && <span className="text-slate-400 font-medium"> (you)</span>}
+                  </div>
+                  <div className="text-xs text-slate-500 capitalize">
+                    {m.role === 'parent' ? 'Parent' : m.ageGroup}
                   </div>
                 </div>
-                {isParent && m.id !== currentMember.id && (
-                  <button
-                    onClick={() =>
-                      updateMemberRoleAndPerms(m.id, m.role, {
-                        ...m.permissions,
-                        canAssignTasks: !m.permissions.canAssignTasks,
-                      })
-                    }
-                    title="Toggle task-assign permission"
-                    className={`btn-tactile p-1.5 rounded-lg text-xs ${
-                      m.permissions.canAssignTasks
-                        ? 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300'
-                        : 'text-slate-400 hover:bg-stone-100 dark:hover:bg-zinc-800'
-                    }`}
-                  >
-                    <Shield className="w-3.5 h-3.5" />
-                  </button>
-                )}
               </div>
-
-              <div className="space-y-1">
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500">Task Progress</span>
-                  <span className="font-bold tabular-nums">{pct}%</span>
-                </div>
-                <div className="w-full h-1.5 rounded-full bg-stone-100 dark:bg-zinc-800 overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-300"
-                    style={{ width: `${pct}%`, backgroundColor: m.avatarColor }}
-                  />
-                </div>
-                <div className="flex justify-between text-[11px] text-slate-500 pt-1 tabular-nums">
-                  <span>
-                    {mDone}/{mTasks.length} tasks
-                  </span>
-                  {mOverdue > 0 && (
-                    <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                      {mOverdue} overdue
-                    </span>
-                  )}
-                </div>
+              <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: m.avatarColor }} />
               </div>
-
-              <div className="text-[11px] text-slate-500 tabular-nums">
-                Goals: {mGoals.length} active
+              <div className="flex justify-between text-xs text-slate-500 tabular-nums">
+                <span>
+                  {mDone}/{mTasks.length} tasks
+                </span>
+                {mOverdue > 0 && <span className="text-rose-700 font-semibold">{mOverdue} overdue</span>}
               </div>
-
-              {isParent && (
-                <button
-                  onClick={() => {
-                    setInspectingMemberId(m.id);
-                    setActiveTab('home');
-                  }}
-                  className="btn-tactile w-full py-2 rounded-lg bg-[#F4F2ED] dark:bg-zinc-800 hover:bg-stone-200/80 dark:hover:bg-zinc-700 text-xs font-semibold flex items-center justify-center gap-1.5"
-                >
-                  <Eye className="w-3.5 h-3.5" /> Open Dashboard
-                </button>
-              )}
+            </>
+          );
+          return clickable ? (
+            <button
+              key={m.id}
+              onClick={() => {
+                setInspectingMemberId(m.id);
+                setActiveTab('home');
+              }}
+              aria-label={`View ${m.displayName}’s day`}
+              className="btn-tactile surface-card p-5 text-left space-y-3 hover:border-slate-300"
+            >
+              {body}
+            </button>
+          ) : (
+            <div key={m.id} className="surface-card p-5 space-y-3">
+              {body}
             </div>
           );
         })}
-      </div>
+      </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 surface-card rounded-2xl p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <h3 className="font-bold text-base flex items-center gap-2">
-              <Filter className="w-4 h-4 accent-text" />
-              Family Responsibilities & Tasks
-            </h3>
-            <div className="flex flex-wrap gap-2">
-              <select
-                value={memberFilter}
-                onChange={(e) => setMemberFilter(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-xs"
-              >
-                <option value="all">All Members</option>
-                {state.members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.displayName}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-xs"
-              >
-                <option value="all">All Statuses</option>
-                <option value="pending">Pending</option>
-                <option value="overdue">Overdue</option>
-                <option value="completed">Completed</option>
-              </select>
-              <select
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-xs"
-              >
-                <option value="all">All Categories</option>
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+      <section className="surface-card p-5 sm:p-6 space-y-4">
+        <h2 className="text-lg font-bold">Recent</h2>
 
-          <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
-            {filteredTasks.length === 0 ? (
-              <p className="text-sm text-slate-500 py-6 text-center">No matching tasks.</p>
-            ) : (
-              filteredTasks.map((t) => {
-                const assignees = state.members.filter((m) => t.assignedTo.includes(m.id));
-                const overdue = t.dueDate < today && t.status !== 'completed';
-                return (
-                  <div key={t.id} className="py-3 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`text-sm font-semibold truncate ${
-                            t.status === 'completed' ? 'line-through text-slate-400' : ''
-                          }`}
-                        >
-                          {t.title}
-                        </span>
-                        {overdue && (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300">
-                            Overdue
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                        {assignees.map((a) => a.displayName).join(', ')} · {t.category} ·{' '}
-                        {formatFriendlyDate(t.dueDate)}
-                      </div>
-                    </div>
-                    <span
-                      className={`text-[10px] font-semibold uppercase px-2.5 py-1 rounded-full shrink-0 ${
-                        t.status === 'completed'
-                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                          : t.status === 'in_progress'
-                          ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                          : 'bg-stone-100 text-stone-600 dark:bg-zinc-800 dark:text-zinc-300'
-                      }`}
-                    >
-                      {t.status.replace('_', ' ')}
-                    </span>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-
-        <div className="space-y-6">
-          <div className="surface-card rounded-2xl p-5 space-y-3">
-            <h3 className="font-bold text-base flex items-center gap-2">
-              <Activity className="w-4 h-4 accent-text" />
-              Family Activity Feed
-            </h3>
-            <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
-              {state.activityFeed.slice(0, 15).map((act) => {
-                const actor = state.members.find((m) => m.id === act.actorId);
-                return (
-                  <div key={act.id} className="flex items-start gap-2.5 text-xs">
-                    <span
-                      className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0 mt-0.5"
-                      style={{ backgroundColor: actor?.avatarColor || '#0F766E' }}
-                    >
-                      {actor?.displayName.slice(0, 2).toUpperCase() || 'FC'}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-stone-700 dark:text-zinc-200 font-medium">
-                        {act.summary}
-                      </p>
-                      <span className="text-[10px] text-slate-400 tabular-nums">
-                        {formatRelativeTime(act.createdAt)}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {state.invitations.length > 0 && (
-            <div className="surface-card rounded-2xl p-5 space-y-3">
-              <h3 className="font-bold text-sm">Pending Invitations</h3>
-              {state.invitations.map((inv) => (
-                <div
-                  key={inv.id}
-                  className="p-3 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-stone-200/70 dark:border-zinc-800 text-xs space-y-1.5"
+        {pendingInvites.length > 0 && (
+          <ul className="space-y-2">
+            {pendingInvites.map((inv) => (
+              <li key={inv.id} className="flex flex-wrap items-center justify-between gap-2 p-4 rounded-3xl bg-zen-sand text-sm">
+                <span>
+                  <strong>{inv.displayName}</strong> is invited · code{' '}
+                  <span className="font-mono font-bold tracking-widest">{inv.token}</span>
+                </span>
+                <button
+                  onClick={() => copy(inv.token)}
+                  className="btn-tactile btn-ghost px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5"
                 >
-                  <div className="flex items-center justify-between font-semibold">
-                    <span>
-                      {inv.displayName} ({inv.role})
-                    </span>
-                    <span className="capitalize text-[10px] px-2 py-0.5 rounded-full bg-white dark:bg-zinc-800 border border-slate-200 dark:border-white/10">
-                      {inv.status}
-                    </span>
+                  {copied === inv.token ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied === inv.token ? 'Copied' : 'Copy link'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {state.activityFeed.length === 0 ? (
+          <p className="text-sm text-slate-500">Nothing yet.</p>
+        ) : (
+          <ul className="space-y-3">
+            {state.activityFeed.slice(0, 8).map((act) => {
+              const actor = state.members.find((m) => m.id === act.actorId);
+              return (
+                <li key={act.id} className="flex items-start gap-3 text-sm">
+                  <span
+                    className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: `${actor?.avatarColor || '#D9572B'}26` }}
+                  >
+                    {actor?.avatarEmoji || '🙂'}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-slate-800">{act.summary}</p>
+                    <span className="text-xs text-slate-400">{formatRelativeTime(act.createdAt)}</span>
                   </div>
-                  <div className="text-[11px] text-slate-500">{inv.email}</div>
-                  {inv.status === 'pending' && (
-                    <button
-                      onClick={() => copyInviteLink(inv.token)}
-                      className="inline-flex items-center gap-1 accent-text font-semibold hover:underline"
-                    >
-                      {copiedToken === inv.token ? (
-                        <>
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Copied Invite Link
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" /> Copy Invite Link (Code: {inv.token})
-                        </>
-                      )}
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
       {inviteOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="animate-surface-enter surface-card rounded-2xl w-full max-w-md p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={closeInvite}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="invite-title"
+            className="animate-surface-enter surface-card w-full max-w-md p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-bold">Invite Family Member</h3>
-              <button onClick={() => setInviteOpen(false)}>
+              <h2 id="invite-title" className="text-xl font-bold">
+                Invite to {state.family.name}
+              </h2>
+              <button onClick={closeInvite} aria-label="Close">
                 <X className="w-5 h-5 text-slate-400" />
               </button>
             </div>
-            <form onSubmit={handleInvite} className="space-y-3.5">
-              <input
-                required
-                value={invName}
-                onChange={(e) => setInvName(e.target.value)}
-                placeholder="Member Name (e.g., Grandma Sofia)"
-                className="w-full px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm"
-              />
-              <input
-                type="email"
-                required
-                value={invEmail}
-                onChange={(e) => setInvEmail(e.target.value)}
-                placeholder="Email address"
-                className="w-full px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm"
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <select
-                  value={invRole}
-                  onChange={(e) => setInvRole(e.target.value as MemberRole)}
-                  className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-xs"
-                >
-                  <option value="member">Family Member</option>
-                  <option value="parent">Parent (Admin)</option>
-                </select>
-                <select
-                  value={invAge}
-                  onChange={(e) => setInvAge(e.target.value as typeof invAge)}
-                  className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-xs"
-                >
-                  <option value="child">Child</option>
-                  <option value="teen">Teen</option>
-                  <option value="adult">Adult</option>
-                </select>
+
+            {created ? (
+              <div className="space-y-4">
+                <p className="text-sm text-slate-600">
+                  Send {created.displayName} this link, or have them sign in and enter the code.
+                </p>
+                <div className="rounded-3xl bg-zen-sand p-5 text-center">
+                  <div className="text-xs font-semibold text-slate-500">Invite code</div>
+                  <div className="font-mono text-3xl font-bold tracking-[0.3em] mt-1">{created.token}</div>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => copy(created.token)}
+                    className="btn-tactile accent-bg flex-1 py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    {copied === created.token ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                    {copied === created.token ? 'Link copied' : 'Copy link'}
+                  </button>
+                  <button onClick={closeInvite} className="btn-tactile btn-ghost px-5 py-2.5 text-sm font-semibold">
+                    Done
+                  </button>
+                </div>
+                <p className="text-xs text-slate-500">The code works for 14 days.</p>
               </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setInviteOpen(false)}
-                  className="btn-tactile px-4 py-2 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-semibold"
-                >
-                  Cancel
+            ) : (
+              <form onSubmit={handleInvite} className="space-y-3">
+                <input
+                  required
+                  value={invName}
+                  onChange={(e) => setInvName(e.target.value)}
+                  placeholder="Name, e.g. Grandma"
+                  aria-label="Name"
+                  className={field}
+                />
+                <div className="grid grid-cols-2 gap-3">
+                  <select aria-label="Role" value={invRole} onChange={(e) => setInvRole(e.target.value as MemberRole)} className={field}>
+                    <option value="member">Member</option>
+                    <option value="parent">Parent</option>
+                  </select>
+                  <select aria-label="Age" value={invAge} onChange={(e) => setInvAge(e.target.value as AgeGroup)} className={field}>
+                    <option value="child">Child</option>
+                    <option value="teen">Teen</option>
+                    <option value="adult">Adult</option>
+                  </select>
+                </div>
+                <button type="submit" className="btn-tactile accent-bg w-full py-2.5 text-sm font-semibold">
+                  Create invite
                 </button>
-                <button
-                  type="submit"
-                  className="btn-tactile px-5 py-2 rounded-lg accent-bg text-xs font-semibold"
-                >
-                  Generate Invite Link
-                </button>
-              </div>
-            </form>
+              </form>
+            )}
           </div>
         </div>
       )}

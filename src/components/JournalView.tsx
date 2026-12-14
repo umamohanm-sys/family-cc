@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BookOpen, Eye, Home, Lock, Save, Sparkles, Trash2, Users } from 'lucide-react';
+import { Eye, Home, Lock, Save, Sparkles, Trash2, Users } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { JournalVisibility, MoodType } from '../types';
 import { formatFriendlyDate, todayISO } from '../utils/dateUtils';
@@ -60,6 +60,9 @@ export const JournalView: React.FC = () => {
     existingForDate?.tomorrowPriorities || ''
   );
   const [savedToast, setSavedToast] = useState(false);
+  const [showMore, setShowMore] = useState(
+    Boolean(existingForDate?.highlights || existingForDate?.learned || existingForDate?.gratitude || existingForDate?.tomorrowPriorities)
+  );
 
   const loadDate = (dateStr: string) => {
     setSelectedDate(dateStr);
@@ -72,6 +75,7 @@ export const JournalView: React.FC = () => {
     setLearned(found?.learned || '');
     setGratitude(found?.gratitude || '');
     setTomorrowPriorities(found?.tomorrowPriorities || '');
+    setShowMore(Boolean(found?.highlights || found?.learned || found?.gratitude || found?.tomorrowPriorities));
     setTab('write');
   };
 
@@ -96,32 +100,18 @@ export const JournalView: React.FC = () => {
 
   return (
     <div className="space-y-5 max-w-4xl mx-auto">
-      <div className="surface-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <BookOpen className="w-5 h-5 accent-text" />
-          <div>
-            <h2 className="font-bold text-base">Daily Journal</h2>
-            <p className="text-[11px] text-slate-500 dark:text-zinc-400">
-              Entries are private by default unless you choose to share them.
-            </p>
-          </div>
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-extrabold">Journal</h1>
+          <p className="text-sm text-slate-500 mt-1">Private unless you share it.</p>
         </div>
-
-        <div className="inline-flex p-1 rounded-lg bg-slate-100 dark:bg-white/[0.05]">
+        <div className="seg" role="group" aria-label="Journal view">
           {[
-            { id: 'write', label: 'Write Entry' },
-            { id: 'history', label: `My History (${myEntries.length})` },
-            { id: 'shared', label: `Shared (${familySharedEntries.length})` },
+            { id: 'write', label: 'Write' },
+            { id: 'history', label: 'Mine' },
+            { id: 'shared', label: 'Shared' },
           ].map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id as typeof tab)}
-              className={`btn-tactile px-3 py-1.5 rounded-md text-xs font-semibold tabular-nums ${
-                tab === t.id
-                  ? 'bg-white dark:bg-zinc-800 text-indigo-700 dark:text-indigo-300 border border-stone-200/80 dark:border-zinc-700'
-                  : 'text-slate-500'
-              }`}
-            >
+            <button key={t.id} aria-pressed={tab === t.id} onClick={() => setTab(t.id as typeof tab)}>
               {t.label}
             </button>
           ))}
@@ -131,51 +121,38 @@ export const JournalView: React.FC = () => {
       {tab === 'write' && (
         <form
           onSubmit={handleSave}
-          className="surface-card rounded-2xl p-6 space-y-5"
+          className="surface-card p-6 space-y-5"
         >
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-stone-100 dark:border-zinc-800">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-stone-100">
             <div className="flex items-center gap-2">
-              <label className="text-xs font-semibold text-slate-500">Entry Date:</label>
+              
               <input
                 type="date"
                 value={selectedDate}
                 onChange={(e) => loadDate(e.target.value)}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-xs font-semibold tabular-nums"
+                aria-label="Entry date"
+                className="px-3 py-2 border border-slate-300 bg-white text-sm font-semibold tabular-nums"
               />
             </div>
 
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="seg" role="group" aria-label="Who can read this">
               {(
                 [
-                  { id: 'private', label: 'Private', icon: Lock, color: 'text-rose-600' },
-                  {
-                    id: 'parent_accessible',
-                    label: 'Parents',
-                    icon: Users,
-                    color: 'text-amber-600',
-                  },
-                  {
-                    id: 'family_shared',
-                    label: 'Family Shared',
-                    icon: Home,
-                    color: 'text-teal-700',
-                  },
+                  { id: 'private', label: 'Only me', icon: Lock },
+                  { id: 'parent_accessible', label: 'Parents', icon: Users },
+                  { id: 'family_shared', label: 'Family', icon: Home },
                 ] as const
               ).map((v) => {
                 const Icon = v.icon;
-                const active = visibility === v.id;
                 return (
                   <button
                     type="button"
                     key={v.id}
+                    aria-pressed={visibility === v.id}
                     onClick={() => setVisibility(v.id)}
-                    className={`btn-tactile flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border ${
-                      active
-                        ? 'border-indigo-500 bg-teal-50/70 dark:bg-teal-950/50 text-indigo-700 dark:text-indigo-300'
-                        : 'border-slate-200 dark:border-white/10 text-slate-500'
-                    }`}
+                    className="inline-flex items-center gap-1.5"
                   >
-                    <Icon className={`w-3.5 h-3.5 ${active ? v.color : ''}`} />
+                    <Icon className="w-3.5 h-3.5" />
                     {v.label}
                   </button>
                 );
@@ -183,126 +160,105 @@ export const JournalView: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-2">
-                How are you feeling?
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {MOODS.map((m) => (
-                  <button
-                    type="button"
-                    key={m.id}
-                    onClick={() => setMood(m.id)}
-                    className={`btn-tactile px-3 py-1.5 rounded-lg text-xs font-medium border ${
-                      mood === m.id
-                        ? 'border-indigo-500 bg-teal-50 dark:bg-teal-950/50 text-indigo-700 dark:text-indigo-300'
-                        : 'border-slate-200 dark:border-white/10'
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-2 tabular-nums">
-                Energy Level ({energy}/5)
-              </label>
-              <div className="flex gap-2">
-                {[1, 2, 3, 4, 5].map((lvl) => (
-                  <button
-                    type="button"
-                    key={lvl}
-                    onClick={() => setEnergy(lvl)}
-                    className={`btn-tactile flex-1 py-1.5 rounded-lg text-xs font-bold border tabular-nums ${
-                      energy >= lvl
-                        ? 'bg-amber-50 border-amber-400 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-                        : 'border-slate-200 dark:border-white/10 text-slate-400'
-                    }`}
-                  >
-                    {lvl}
-                  </button>
-                ))}
-              </div>
+          <div>
+            <div className="text-sm font-semibold mb-2">How was today?</div>
+            <div className="flex flex-wrap gap-2">
+              {MOODS.map((m) => (
+                <button
+                  type="button"
+                  key={m.id}
+                  aria-pressed={mood === m.id}
+                  onClick={() => setMood(m.id)}
+                  className={`btn-tactile px-4 py-2 rounded-full text-sm font-medium ${
+                    mood === m.id ? 'bg-zen-ink text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-stone-600 dark:text-zinc-300 mb-1.5">
-              Daily Reflection
+            <label htmlFor="journal-content" className="block text-sm font-semibold mb-2">
+              Reflection
             </label>
             <textarea
-              rows={4}
+              id="journal-content"
+              rows={5}
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              placeholder="Write freely about your day..."
-              className="w-full px-4 py-3 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm leading-relaxed"
+              placeholder="Write freely about your day…"
+              className="w-full px-4 py-3 border border-slate-300 bg-slate-50 text-sm leading-relaxed"
             />
           </div>
 
+          <button
+            type="button"
+            onClick={() => setShowMore((v) => !v)}
+            aria-expanded={showMore}
+            className="text-sm font-semibold accent-text hover:underline underline-offset-4"
+          >
+            {showMore ? 'Fewer prompts' : 'More prompts'}
+          </button>
+
+          {showMore && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-stone-600 dark:text-zinc-300 mb-1">
-                Today&apos;s Highlight
+              <label className="block text-xs font-semibold text-stone-600 mb-1">
+                Highlight
               </label>
               <input
                 value={highlights}
                 onChange={(e) => setHighlights(e.target.value)}
                 placeholder="Best moment of the day..."
-                className="w-full px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm"
+                className="w-full px-3.5 py-2 rounded-2xl border border-slate-200 bg-slate-50 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-stone-600 dark:text-zinc-300 mb-1">
-                Something I Learned
+              <label className="block text-xs font-semibold text-stone-600 mb-1">
+                Learned
               </label>
               <input
                 value={learned}
                 onChange={(e) => setLearned(e.target.value)}
                 placeholder="A new skill, fact, or insight..."
-                className="w-full px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm"
+                className="w-full px-3.5 py-2 rounded-2xl border border-slate-200 bg-slate-50 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-stone-600 dark:text-zinc-300 mb-1">
+              <label className="block text-xs font-semibold text-stone-600 mb-1">
                 Grateful For
               </label>
               <input
                 value={gratitude}
                 onChange={(e) => setGratitude(e.target.value)}
                 placeholder="Who or what are you thankful for?"
-                className="w-full px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm"
+                className="w-full px-3.5 py-2 rounded-2xl border border-slate-200 bg-slate-50 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-stone-600 dark:text-zinc-300 mb-1">
-                Tomorrow&apos;s Priorities
+              <label className="block text-xs font-semibold text-stone-600 mb-1">
+                Tomorrow
               </label>
               <input
                 value={tomorrowPriorities}
                 onChange={(e) => setTomorrowPriorities(e.target.value)}
                 placeholder="Top 1–2 things for tomorrow..."
-                className="w-full px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm"
+                className="w-full px-3.5 py-2 rounded-2xl border border-slate-200 bg-slate-50 text-sm"
               />
             </div>
           </div>
+          )}
 
-          <div className="flex items-center justify-between pt-2">
-            {savedToast ? (
-              <span className="text-xs font-semibold accent-text flex items-center gap-1">
-                <Sparkles className="w-4 h-4" /> Entry saved ({visibility.replace('_', ' ')})
-              </span>
-            ) : (
-              <span className="text-[11px] text-slate-400">
-                Visibility: <strong>{visibility.replace('_', ' ')}</strong>
+          <div className="flex items-center justify-end gap-3 pt-1">
+            {savedToast && (
+              <span className="text-sm font-semibold text-teal-700 flex items-center gap-1" role="status">
+                <Sparkles className="w-4 h-4" /> Saved
               </span>
             )}
-            <button
-              type="submit"
-              className="btn-tactile px-5 py-2.5 rounded-lg accent-bg text-xs font-semibold flex items-center gap-1.5"
-            >
-              <Save className="w-4 h-4" /> Save Entry
+            <button type="submit" className="btn-tactile accent-bg px-6 py-2.5 text-sm font-semibold inline-flex items-center gap-1.5">
+              <Save className="w-4 h-4" /> Save
             </button>
           </div>
         </form>
@@ -323,10 +279,10 @@ export const JournalView: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-bold">{formatFriendlyDate(entry.entryDate)}</span>
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-[#F4F2ED] dark:bg-zinc-800 capitalize">
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-[#F4F2ED] capitalize">
                       {entry.mood}
                     </span>
-                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/60 text-indigo-700 dark:text-indigo-300 font-medium capitalize">
+                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-zen-sand text-slate-700 font-medium capitalize">
                       {entry.visibility.replace('_', ' ')}
                     </span>
                   </div>
@@ -346,7 +302,7 @@ export const JournalView: React.FC = () => {
                   </div>
                 </div>
                 {entry.content && (
-                  <p className="text-sm text-stone-700 dark:text-zinc-300 max-w-[68ch] leading-relaxed">
+                  <p className="text-sm text-stone-700 max-w-[68ch] leading-relaxed">
                     {entry.content}
                   </p>
                 )}
@@ -380,7 +336,7 @@ export const JournalView: React.FC = () => {
                     <div className="flex items-center gap-2">
                       <span
                         className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white"
-                        style={{ backgroundColor: author?.avatarColor || '#0F766E' }}
+                        style={{ backgroundColor: author?.avatarColor || '#D9572B' }}
                       >
                         {author?.displayName.slice(0, 2).toUpperCase()}
                       </span>
@@ -389,12 +345,12 @@ export const JournalView: React.FC = () => {
                         · {formatFriendlyDate(entry.entryDate)}
                       </span>
                     </div>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/60 text-indigo-700 dark:text-indigo-300 font-semibold flex items-center gap-1 capitalize">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-zen-sand text-slate-700 font-semibold flex items-center gap-1 capitalize">
                       <Eye className="w-3 h-3" /> {entry.visibility.replace('_', ' ')}
                     </span>
                   </div>
                   {entry.content && (
-                    <p className="text-sm text-stone-700 dark:text-zinc-300 max-w-[68ch] leading-relaxed">
+                    <p className="text-sm text-stone-700 max-w-[68ch] leading-relaxed">
                       {entry.content}
                     </p>
                   )}

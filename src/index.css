@@ -1,108 +1,69 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
+
+/* Zen Studios "warm cards" theme — same tokens as zenstudios.io (zen.css)
+   and the Learn apps. Tailwind's cool colour scales are remapped to the warm
+   palette so every component picks it up without per-class edits. */
+@theme {
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Bricolage Grotesque', 'Inter', system-ui, sans-serif;
+  --font-serif: 'Instrument Serif', Georgia, serif;
+
+  --color-zen-bg: #fcfbf8;
+  --color-zen-ink: #17161c;
+  --color-zen-muted: #5d5b63;
+  --color-zen-coral: #d9572b;
+  --color-zen-coral-strong: #c2461d;
+  --color-zen-mint: #e5f3ea;
+  --color-zen-peach: #ffe7d6;
+  --color-zen-lilac: #ece8fb;
+  --color-zen-sand: #f4eee2;
+
+  /* Accent scale (coral) — replaces indigo */
+  --color-indigo-50: #fff6f1; --color-indigo-100: #ffe7d6; --color-indigo-200: #fdd0b6;
+  --color-indigo-300: #f6ae88; --color-indigo-400: #ec8559; --color-indigo-500: #d9572b;
+  --color-indigo-600: #c2461d; --color-indigo-700: #a83a17; --color-indigo-800: #8a3014;
+  --color-indigo-900: #6e2711; --color-indigo-950: #3d150a;
+
+  /* Success scale (green) — replaces teal / emerald */
+  --color-teal-50: #f1f8f3; --color-teal-100: #e5f3ea; --color-teal-200: #c8e6d2;
+  --color-teal-300: #9fd3b0; --color-teal-400: #6cbb86; --color-teal-500: #3baa5f;
+  --color-teal-600: #2e8a4c; --color-teal-700: #256e3d; --color-teal-800: #1e5732;
+  --color-teal-900: #17432a; --color-teal-950: #0c2516;
+  --color-emerald-50: #f1f8f3; --color-emerald-100: #e5f3ea; --color-emerald-200: #c8e6d2;
+  --color-emerald-300: #9fd3b0; --color-emerald-400: #6cbb86; --color-emerald-500: #3baa5f;
+  --color-emerald-600: #2e8a4c; --color-emerald-700: #256e3d; --color-emerald-800: #1e5732;
+  --color-emerald-900: #17432a; --color-emerald-950: #0c2516;
+
+  /* Warm neutrals — replace slate / stone / zinc */
+  --color-slate-50: #fcfbf8; --color-slate-100: #f4f2ed; --color-slate-200: #eceae5;
+  --color-slate-300: #d9d5cc; --color-slate-400: #86838c; --color-slate-500: #5d5b63;
+  --color-slate-600: #4a4850; --color-slate-700: #3b3940; --color-slate-800: #24232a;
+  --color-slate-900: #17161c; --color-slate-950: #0a0a0c;
+  --color-stone-50: #fcfbf8; --color-stone-100: #f4f2ed; --color-stone-200: #eceae5;
+  --color-stone-300: #d9d5cc; --color-stone-400: #86838c; --color-stone-500: #5d5b63;
+  --color-stone-600: #4a4850; --color-stone-700: #3b3940; --color-stone-800: #24232a;
+  --color-stone-900: #17161c;
+  --color-zinc-100: #f4f2ed; --color-zinc-200: #eceae5; --color-zinc-300: #d9d5cc;
+  --color-zinc-400: #86838c; --color-zinc-500: #5d5b63; --color-zinc-800: #24232a;
+  --color-zinc-900: #17161c;
+}
 
 :root {
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-/* ============================================================================
-   PALETTE 1: OBSIDIAN MINT (Obsidian + Electric Mint/Emerald)
-   ============================================================================ */
-:root,
-[data-style="obsidian"] {
-  --bg-canvas: #f3f5f4;
-  --bg-sidebar: #ffffff;
+  --bg-canvas: #fcfbf8;
   --bg-surface: #ffffff;
-  --border-subtle: rgba(15, 23, 20, 0.08);
-  --shadow-card: 0 2px 10px -4px rgba(15, 23, 20, 0.06);
-  --accent: #059669;
-  --accent-hover: #047857;
+  --border-subtle: #eceae5;
+  --accent: #c2461d;
+  --accent-hover: #a83a17;
   --accent-contrast: #ffffff;
-  --accent-soft: rgba(5, 150, 105, 0.12);
-  --radius-card: 18px;
-  --ambient: radial-gradient(850px circle at 50% -140px, rgba(16, 185, 129, 0.1), transparent 70%);
-}
-
-.dark[data-style="obsidian"],
-.dark:not([data-style]) {
-  --bg-canvas: #08090a;
-  --bg-sidebar: #0d0f11;
-  --bg-surface: #121518;
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.03), 0 14px 34px -14px rgba(0, 0, 0, 0.75);
-  --accent: #10b981;
-  --accent-hover: #059669;
-  --accent-contrast: #042f2e;
-  --accent-soft: rgba(16, 185, 129, 0.16);
-  --ambient: radial-gradient(900px circle at 50% -160px, rgba(16, 185, 129, 0.16), transparent 70%);
-}
-
-/* ============================================================================
-   PALETTE 2: AURORA ROSE (Velvet Plum + Coral Rose)
-   ============================================================================ */
-[data-style="aurora"] {
-  --bg-canvas: #fdf7f8;
-  --bg-sidebar: rgba(255, 255, 255, 0.85);
-  --bg-surface: rgba(255, 255, 255, 0.9);
-  --border-subtle: rgba(136, 19, 55, 0.09);
-  --shadow-card: 0 8px 28px -10px rgba(190, 18, 60, 0.09);
-  --accent: #e11d48;
-  --accent-hover: #be123c;
-  --accent-contrast: #ffffff;
-  --accent-soft: rgba(225, 29, 72, 0.11);
-  --radius-card: 24px;
-  --ambient: radial-gradient(circle at 15% 12%, rgba(251, 113, 133, 0.18), transparent 45%),
-             radial-gradient(circle at 88% 18%, rgba(251, 146, 60, 0.14), transparent 45%);
-}
-
-.dark[data-style="aurora"] {
-  --bg-canvas: #0e0a14;
-  --bg-sidebar: rgba(22, 16, 32, 0.82);
-  --bg-surface: rgba(26, 19, 38, 0.84);
-  --border-subtle: rgba(251, 113, 133, 0.14);
-  --shadow-card: 0 14px 36px -12px rgba(0, 0, 0, 0.7);
-  --accent: #fb7185;
-  --accent-hover: #f43f5e;
-  --accent-contrast: #1f0710;
-  --accent-soft: rgba(251, 113, 133, 0.16);
-  --ambient: radial-gradient(circle at 18% 10%, rgba(244, 63, 94, 0.18), transparent 45%),
-             radial-gradient(circle at 85% 20%, rgba(251, 146, 60, 0.12), transparent 45%);
-}
-
-/* ============================================================================
-   PALETTE 3: NORDIC GOLD (Deep Ocean Navy + Warm Amber Gold)
-   ============================================================================ */
-[data-style="nordic"] {
-  --bg-canvas: #f2f5f9;
-  --bg-sidebar: #e9eef5;
-  --bg-surface: #ffffff;
-  --border-subtle: rgba(15, 23, 42, 0.09);
-  --shadow-card: 0 2px 8px -3px rgba(15, 23, 42, 0.06);
-  --accent: #d97706;
-  --accent-hover: #b45309;
-  --accent-contrast: #ffffff;
-  --accent-soft: rgba(217, 119, 6, 0.12);
-  --radius-card: 14px;
-  --ambient: radial-gradient(850px circle at 80% -120px, rgba(245, 158, 11, 0.1), transparent 65%);
-}
-
-.dark[data-style="nordic"] {
-  --bg-canvas: #07101b;
-  --bg-sidebar: #0b1626;
-  --bg-surface: #101e31;
-  --border-subtle: rgba(148, 163, 184, 0.12);
-  --shadow-card: 0 12px 32px -12px rgba(0, 0, 0, 0.65);
-  --accent: #fbbf24;
-  --accent-hover: #f59e0b;
-  --accent-contrast: #1c1302;
-  --accent-soft: rgba(251, 191, 36, 0.15);
-  --ambient: radial-gradient(900px circle at 80% -140px, rgba(245, 158, 11, 0.13), transparent 65%);
+  --accent-soft: #ffe7d6;
 }
 
 @layer base {
   html {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: var(--font-sans);
+    color: #17161c;
     accent-color: var(--accent);
     -webkit-tap-highlight-color: transparent;
   }
@@ -110,9 +71,12 @@
   body {
     min-height: 100dvh;
     background-color: var(--bg-canvas);
-    background-image: var(--ambient);
-    background-attachment: fixed;
     overscroll-behavior-y: contain;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
   }
 
   ::selection {
@@ -124,6 +88,19 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
+
+  input:not([type='checkbox']):not([type='radio']), select, textarea {
+    border-radius: 14px;
+  }
+}
+
+/* Coral italic accent word, as on zenstudios.io */
+.accent-word {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+  color: var(--color-zen-coral);
+  letter-spacing: 0;
 }
 
 .tabular-nums {
@@ -133,20 +110,19 @@
 .surface-card {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-card);
-  border-radius: var(--radius-card);
-  backdrop-filter: blur(18px);
+  border-radius: 28px !important;
 }
 
 .surface-sidebar {
-  background-color: var(--bg-sidebar);
+  background-color: rgba(252, 251, 248, 0.92);
   border-color: var(--border-subtle);
-  backdrop-filter: blur(20px);
+  backdrop-filter: blur(16px);
 }
 
 .accent-bg {
   background-color: var(--accent);
   color: var(--accent-contrast);
+  border-radius: 9999px !important;
 }
 .accent-bg:hover {
   background-color: var(--accent-hover);
@@ -156,6 +132,37 @@
 }
 .accent-soft-bg {
   background-color: var(--accent-soft);
+}
+
+/* Secondary pill button */
+.btn-ghost {
+  border-radius: 9999px;
+  border: 1px solid #d9d5cc;
+  background: #ffffff;
+  color: #17161c;
+}
+.btn-ghost:hover {
+  background: #f4f2ed;
+}
+
+/* Segmented tabs: fully round, ink when selected */
+.seg {
+  display: inline-flex;
+  padding: 4px;
+  gap: 2px;
+  border-radius: 9999px;
+  background: #f4f2ed;
+}
+.seg > button {
+  border-radius: 9999px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #5d5b63;
+}
+.seg > button[aria-pressed='true'] {
+  background: #17161c;
+  color: #ffffff;
 }
 
 .btn-tactile {
@@ -171,22 +178,14 @@
   60% { transform: scale(1.1); }
   100% { transform: scale(1); }
 }
-
 .animate-check-pop {
   animation: check-pop 260ms var(--ease-spring);
 }
 
 @keyframes surface-enter {
-  from {
-    opacity: 0;
-    transform: scale(0.96) translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
+  from { opacity: 0; transform: scale(0.96) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
 }
-
 .animate-surface-enter {
   animation: surface-enter 200ms var(--ease-out) forwards;
 }
@@ -200,11 +199,5 @@
   }
 }
 
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
-  border-radius: 9999px;
-}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: #b5b1a8; border-radius: 9999px; }

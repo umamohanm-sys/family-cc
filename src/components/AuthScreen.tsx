@@ -1,356 +1,162 @@
 import React, { useState } from 'react';
-import {
-  ArrowRight,
-  CheckCircle2,
-  KeyRound,
-  Mail,
-  ShieldCheck,
-  Sparkles,
-  UserPlus,
-  Users,
-} from 'lucide-react';
-import { useApp, type ThemeStyle } from '../context/AppContext';
-import {
-  isSupabaseConfigured,
-  signInWithEmailPassword,
-  signInWithGoogle,
-  signInWithMagicLink,
-  signUpWithEmailPassword,
-} from '../lib/supabase';
+import { ArrowRight, Home, KeyRound, LogOut } from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { getZenAuthUrl } from '../lib/supabase';
+import { Footer } from './Footer';
 
+const Brand: React.FC = () => (
+  <div className="flex items-center gap-2.5">
+    <img src="/icons/favicon-64.png" alt="" className="w-9 h-9 rounded-xl" />
+    <span className="font-display text-lg font-bold tracking-tight">Zen Family</span>
+  </div>
+);
+
+/** Shown when nobody is signed in. Sign-in itself happens on Zen Auth. */
 export const AuthScreen: React.FC = () => {
-  const { state, loginDemo, registerNewFamily, acceptInvitation, themeStyle, setThemeStyle, theme, toggleTheme } = useApp();
-  const [mode, setMode] = useState<'signin' | 'signup' | 'magic' | 'create_family' | 'join'>('signin');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [familyName, setFamilyName] = useState('');
-  const [inviteToken, setInviteToken] = useState(() => {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('token') || '';
-  });
-  const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const handleSupabaseAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setMessage(null);
-    setLoading(true);
-    try {
-      if (!isSupabaseConfigured) {
-        if (mode === 'create_family') {
-          if (!familyName.trim() || !displayName.trim()) {
-            setMessage({ type: 'err', text: 'Please enter a family name and your name.' });
-          } else {
-            registerNewFamily(familyName.trim(), displayName.trim(), email || 'parent@family.app');
-          }
-          setLoading(false);
-          return;
-        }
-        if (mode === 'join') {
-          const ok = acceptInvitation(inviteToken.trim(), displayName.trim(), email.trim());
-          if (!ok) {
-            setMessage({
-              type: 'err',
-              text: 'Invalid or expired invite token. Try "rivera-invite-2026-sofia" for the sample invite.',
-            });
-          }
-          setLoading(false);
-          return;
-        }
-        loginDemo(state.members[0]?.id);
-        setLoading(false);
-        return;
-      }
-
-      if (mode === 'signin') {
-        const { error } = await signInWithEmailPassword(email, password);
-        if (error) setMessage({ type: 'err', text: error.message });
-      } else if (mode === 'signup') {
-        const { error } = await signUpWithEmailPassword(email, password, displayName);
-        if (error) setMessage({ type: 'err', text: error.message });
-        else setMessage({ type: 'ok', text: 'Check your email to confirm your account!' });
-      } else if (mode === 'magic') {
-        const { error } = await signInWithMagicLink(email);
-        if (error) setMessage({ type: 'err', text: error.message });
-        else setMessage({ type: 'ok', text: 'Magic link sent! Check your inbox.' });
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { startDemo, pendingInvite } = useApp();
 
   return (
-    <div className="min-h-dvh flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 relative">
-      {/* Top-right Live Style Preview Bar */}
-      <div className="max-w-5xl w-full mx-auto flex justify-end items-center gap-2 mb-6">
-        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-black/[0.05] dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08]">
-          {(
-            [
-              { id: 'obsidian', label: 'Obsidian Mint' },
-              { id: 'aurora', label: 'Aurora Rose' },
-              { id: 'nordic', label: 'Nordic Gold' },
-            ] as { id: ThemeStyle; label: string }[]
-          ).map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setThemeStyle(s.id)}
-              className={`btn-tactile px-3 py-1 rounded-lg text-xs font-semibold ${
-                themeStyle === s.id
-                  ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-500 dark:text-zinc-400'
-              }`}
+    <div className="min-h-dvh flex flex-col">
+      <header className="max-w-6xl w-full mx-auto px-5 sm:px-8 h-20 flex items-center">
+        <Brand />
+      </header>
+
+      <main className="flex-1 max-w-6xl w-full mx-auto px-5 sm:px-8 py-8 grid lg:grid-cols-2 gap-10 items-center">
+        <div className="space-y-6">
+          <span className="inline-flex px-3 py-1 rounded-full bg-zen-mint text-xs font-semibold text-slate-700">
+            # family
+          </span>
+          <h1 className="font-display text-5xl sm:text-6xl font-extrabold tracking-tight leading-[1.02]">
+            Your family, <span className="accent-word">together.</span>
+          </h1>
+          <p className="text-lg text-slate-600 max-w-[46ch]">
+            Shared tasks, one calendar, habits and a private journal — on every phone in the house.
+          </p>
+
+          {pendingInvite && (
+            <p className="text-sm font-medium text-slate-700 bg-zen-peach rounded-2xl px-4 py-3 max-w-md">
+              You’ve been invited to join a family. Sign in to accept.
+            </p>
+          )}
+
+          <div className="flex flex-wrap gap-3">
+            <a
+              href={getZenAuthUrl()}
+              className="btn-tactile accent-bg px-6 py-3 text-sm font-semibold inline-flex items-center gap-2"
             >
-              {s.label}
+              Sign in <ArrowRight className="w-4 h-4" />
+            </a>
+            <button onClick={startDemo} className="btn-tactile btn-ghost px-6 py-3 text-sm font-semibold">
+              Try the demo
             </button>
+          </div>
+          <p className="text-xs text-slate-500">
+            One Zen Studios account works across all our apps.
+          </p>
+        </div>
+
+        <div className="hidden lg:grid grid-cols-2 gap-4 rotate-[-2deg]">
+          {[
+            { bg: 'bg-zen-peach', title: 'Today', body: '3 tasks · soccer at 4:30' },
+            { bg: 'bg-zen-mint', title: 'Habits', body: 'Read 20 minutes · 5 day streak' },
+            { bg: 'bg-zen-lilac', title: 'Calendar', body: 'Taco night, Friday 6:45' },
+            { bg: 'bg-zen-sand', title: 'Journal', body: 'Private unless you share it' },
+          ].map((c) => (
+            <div key={c.title} className={`${c.bg} rounded-[28px] p-6 min-h-36`}>
+              <div className="font-display text-xl font-bold">{c.title}</div>
+              <p className="text-sm text-slate-600 mt-2">{c.body}</p>
+            </div>
           ))}
         </div>
-        <button
-          type="button"
-          onClick={toggleTheme}
-          className="btn-tactile px-3 py-1.5 rounded-xl bg-black/[0.05] dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-xs font-semibold"
-        >
-          {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
+      </main>
+
+      <Footer />
+    </div>
+  );
+};
+
+/** Signed in, but not in a family yet: start one or join with an invite code. */
+export const OnboardingScreen: React.FC = () => {
+  const { registerNewFamily, acceptInvitation, pendingInvite, userEmail, logout, syncError } = useApp();
+  const defaultName = (userEmail || '').split('@')[0];
+  const [familyName, setFamilyName] = useState('');
+  const [yourName, setYourName] = useState(defaultName);
+  const [code, setCode] = useState(pendingInvite || '');
+  const [joinName, setJoinName] = useState(defaultName);
+  const [busy, setBusy] = useState<'create' | 'join' | null>(null);
+  const [error, setError] = useState<string | null>(syncError);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!familyName.trim() || !yourName.trim()) return;
+    setBusy('create');
+    setError(await registerNewFamily(familyName.trim(), yourName.trim()));
+    setBusy(null);
+  };
+
+  const handleJoin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!code.trim() || !joinName.trim()) return;
+    setBusy('join');
+    setError(await acceptInvitation(code.trim().toUpperCase(), joinName.trim()));
+    setBusy(null);
+  };
+
+  const field = 'w-full px-4 py-3 border border-slate-300 bg-white text-sm';
+
+  return (
+    <div className="min-h-dvh flex flex-col">
+      <header className="max-w-6xl w-full mx-auto px-5 sm:px-8 h-20 flex items-center justify-between">
+        <Brand />
+        <button onClick={logout} className="btn-tactile btn-ghost px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5">
+          <LogOut className="w-3.5 h-3.5" /> Sign out
         </button>
-      </div>
-      <div className="max-w-5xl w-full mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
-        {/* Left: Sleek Welcome + Interactive Member Cards */}
-        <div className="space-y-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/70 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold">
-            <Sparkles className="w-3.5 h-3.5" />
-            Built for Kids & Grownups
-          </div>
+      </header>
 
-          <div className="space-y-2.5">
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
-              Family Command Center
-            </h1>
-            <p className="text-slate-600 dark:text-slate-400 text-base leading-relaxed max-w-[50ch]">
-              One sleek home for daily quests, shared schedules, habit streaks, and private
-              journals—crafted to feel effortless for parents and rewarding for kids.
-            </p>
-          </div>
-
-          <div className="surface-card rounded-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold flex items-center gap-2">
-                <Users className="w-4 h-4 accent-text" />
-                Jump into {state.family.name}
-              </h2>
-              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold">
-                Instant Demo
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              {state.members.map((m) => (
-                <button
-                  key={m.id}
-                  onClick={() => loginDemo(m.id)}
-                  className="btn-tactile group flex items-center justify-between p-3 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.02] hover:border-indigo-400 dark:hover:border-indigo-500 hover:bg-white dark:hover:bg-white/[0.05] text-left"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className="w-10 h-10 rounded-full flex items-center justify-center text-lg shrink-0 ring-2 ring-offset-2 ring-offset-white dark:ring-offset-[#131620]"
-                      style={{
-                        backgroundColor: `${m.avatarColor}20`,
-                        // @ts-expect-error css custom property for ring
-                        '--tw-ring-color': m.avatarColor,
-                      }}
-                    >
-                      {m.avatarEmoji}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                        {m.displayName}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 capitalize">
-                        {m.role === 'parent' ? 'Parent' : m.ageGroup}
-                      </div>
-                    </div>
-                  </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:translate-x-0.5 shrink-0" />
-                </button>
-              ))}
-            </div>
-          </div>
+      <main className="flex-1 max-w-4xl w-full mx-auto px-5 sm:px-8 py-8 space-y-8">
+        <div>
+          <h1 className="font-display text-4xl font-extrabold tracking-tight">
+            Set up your <span className="accent-word">family</span>
+          </h1>
+          {userEmail && <p className="text-sm text-slate-500 mt-2">Signed in as {userEmail}</p>}
         </div>
 
-        {/* Right: Sign In Card */}
-        <div className="surface-card rounded-3xl p-6 sm:p-8">
-          <div className="mb-6">
-            <h2 className="text-xl font-bold tracking-tight">
-              {mode === 'signin' && 'Sign in to your family'}
-              {mode === 'signup' && 'Create member account'}
-              {mode === 'magic' && 'Magic link sign in'}
-              {mode === 'create_family' && 'Register a new family'}
-              {mode === 'join' && 'Join with invite code'}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-              {isSupabaseConfigured
-                ? 'Connected to Supabase Auth'
-                : 'Supabase-ready Auth (Local Offline Mode active)'}
-            </p>
-          </div>
+        {error && (
+          <p role="alert" className="text-sm font-medium text-rose-700 bg-rose-50 rounded-2xl px-4 py-3">
+            {error}
+          </p>
+        )}
 
-          <div className="flex flex-wrap gap-1 mb-5 p-1 bg-slate-100 dark:bg-white/[0.05] rounded-xl">
-            {[
-              { id: 'signin', label: 'Sign In' },
-              { id: 'magic', label: 'Magic Link' },
-              { id: 'create_family', label: 'New Family' },
-              { id: 'join', label: 'Join Invite' },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setMode(tab.id as typeof mode);
-                  setMessage(null);
-                }}
-                className={`btn-tactile flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold ${
-                  mode === tab.id
-                    ? 'bg-white dark:bg-[#1E2231] text-indigo-600 dark:text-indigo-300 shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          <form onSubmit={handleSupabaseAuth} className="space-y-4">
-            {mode === 'create_family' && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Family Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={familyName}
-                  onChange={(e) => setFamilyName(e.target.value)}
-                  placeholder="e.g., The Rivera Family"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm"
-                />
-              </div>
-            )}
-
-            {mode === 'join' && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Invitation Code
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={inviteToken}
-                  onChange={(e) => setInviteToken(e.target.value)}
-                  placeholder="rivera-invite-2026-sofia"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm"
-                />
-              </div>
-            )}
-
-            {(mode === 'signup' || mode === 'create_family' || mode === 'join') && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Your Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="Display name"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm"
-                />
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Email Address
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-                <input
-                  type="email"
-                  required={mode !== 'create_family' || isSupabaseConfigured}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm"
-                />
-              </div>
+        <div className="grid md:grid-cols-2 gap-5">
+          <form onSubmit={handleJoin} className={`rounded-[28px] p-6 space-y-4 ${pendingInvite ? 'bg-zen-peach' : 'bg-zen-sand'}`}>
+            <div className="flex items-center gap-2">
+              <KeyRound className="w-5 h-5 text-zen-coral" />
+              <h2 className="text-xl font-bold">Join with a code</h2>
             </div>
-
-            {(mode === 'signin' || mode === 'signup') && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Password
-                </label>
-                <div className="relative">
-                  <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-                  <input
-                    type="password"
-                    required={isSupabaseConfigured}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-sm"
-                  />
-                </div>
-              </div>
-            )}
-
-            {message && (
-              <div
-                className={`p-3 rounded-xl text-xs font-medium flex items-center gap-2 ${
-                  message.type === 'ok'
-                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                    : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                }`}
-              >
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                {message.text}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="btn-tactile w-full py-2.5 px-4 rounded-xl accent-bg font-semibold text-sm flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
-            >
-              {mode === 'join' ? <UserPlus className="w-4 h-4" /> : null}
-              {loading
-                ? 'Please wait...'
-                : mode === 'signin'
-                ? 'Sign In'
-                : mode === 'signup'
-                ? 'Sign Up'
-                : mode === 'magic'
-                ? 'Send Magic Link'
-                : mode === 'create_family'
-                ? 'Create Family Workspace'
-                : 'Accept Invite & Join'}
+            <p className="text-sm text-slate-600">Ask a parent in your family for an invite code.</p>
+            <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Invite code" aria-label="Invite code" className={`${field} uppercase tracking-widest`} />
+            <input value={joinName} onChange={(e) => setJoinName(e.target.value)} placeholder="Your name" aria-label="Your name" className={field} />
+            <button disabled={busy !== null} className="btn-tactile accent-bg w-full py-3 text-sm font-semibold disabled:opacity-60">
+              {busy === 'join' ? 'Joining…' : 'Join family'}
             </button>
           </form>
 
-          {isSupabaseConfigured && (
-            <div className="mt-4 pt-4 border-t border-slate-200 dark:border-white/10">
-              <button
-                type="button"
-                onClick={() => signInWithGoogle()}
-                className="btn-tactile w-full py-2.5 px-4 rounded-xl border border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.04] text-sm font-medium"
-              >
-                Continue with Google
-              </button>
+          <form onSubmit={handleCreate} className="rounded-[28px] p-6 space-y-4 bg-zen-mint">
+            <div className="flex items-center gap-2">
+              <Home className="w-5 h-5 text-zen-coral" />
+              <h2 className="text-xl font-bold">Start a new family</h2>
             </div>
-          )}
+            <p className="text-sm text-slate-600">You’ll be a parent and can invite everyone else.</p>
+            <input value={familyName} onChange={(e) => setFamilyName(e.target.value)} placeholder="Family name, e.g. The Lees" aria-label="Family name" className={field} />
+            <input value={yourName} onChange={(e) => setYourName(e.target.value)} placeholder="Your name" aria-label="Your name" className={field} />
+            <button disabled={busy !== null} className="btn-tactile accent-bg w-full py-3 text-sm font-semibold disabled:opacity-60">
+              {busy === 'create' ? 'Creating…' : 'Create family'}
+            </button>
+          </form>
         </div>
-      </div>
+      </main>
+
+      <Footer />
     </div>
   );
 };

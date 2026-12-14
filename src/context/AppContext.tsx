@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import type {
   ActivityFeedItem,
+  AgeGroup,
   AppNotification,
   CalendarEvent,
   FamilyCommandState,
@@ -19,49 +20,77 @@ import type {
 } from '../types';
 import { createSampleFamilyState } from '../data/sampleData';
 import { isSupabaseConfigured, signOutSupabase, supabase } from '../lib/supabase';
+import {
+  acceptInvite,
+  applyRemoteChange,
+  createFamily,
+  diffSize,
+  diffStates,
+  fetchFamilyState,
+  fetchMembership,
+  isNetworkError,
+  pushDiff,
+  setMemberRole,
+  type Diff,
+  type ItemKind,
+  type ItemRow,
+  type Membership,
+} from '../lib/sync';
 import { todayISO } from '../utils/dateUtils';
 
-const STORAGE_KEY = 'fcc_family_command_state_v1';
-const ACTIVE_MEMBER_KEY = 'fcc_active_member_id_v1';
-const THEME_KEY = 'fcc_theme_v1';
-const STYLE_KEY = 'fcc_theme_style_v1';
-const AUTH_SESSION_KEY = 'fcc_demo_authenticated_v1';
+const DEMO_STATE_KEY = 'fcc_family_command_state_v1';
+const DEMO_MEMBER_KEY = 'fcc_active_member_id_v1';
+const DEMO_FLAG_KEY = 'fcc_demo_authenticated_v1';
+const CLOUD_CACHE_KEY = 'zenfamily_cloud_cache_v1';
+const INVITE_KEY = 'zenfamily_pending_invite_v1';
 
-export type ThemeStyle = 'obsidian' | 'aurora' | 'nordic';
+/** signed_out: show the welcome screen. onboarding: signed in but not in a family yet. */
+export type AppMode = 'loading' | 'signed_out' | 'demo' | 'onboarding' | 'cloud';
+
+export const MEMBER_COLORS = ['#D9572B', '#3BAA5F', '#7B6FD0', '#E8A33D', '#2F7FA8', '#C2467A'];
+const MEMBER_EMOJIS = ['🙂', '😊', '😄', '🌟', '🌻', '🐻'];
+
+export const DEFAULT_PREFS: NotificationPreferences = {
+  taskReminders: true,
+  overdueAlerts: true,
+  eventReminders: true,
+  dailyPlanning: true,
+  journalReminders: true,
+  weeklySummary: true,
+  parentCompletionAlerts: true,
+  pushEnabled: false,
+};
+
+interface CloudCache {
+  userId: string;
+  membership: Membership;
+  state: FamilyCommandState;
+  synced: FamilyCommandState | null;
+}
 
 interface AppContextValue {
+  mode: AppMode;
+  isDemo: boolean;
   state: FamilyCommandState;
   currentMember: FamilyMember;
-  isAuthenticated: boolean;
-  supabaseSession: Session | null;
+  userEmail: string | null;
   isOnline: boolean;
   pendingSyncCount: number;
+  syncError: string | null;
+  pendingInvite: string | null;
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
   inspectingMemberId: string | null;
   setInspectingMemberId: (id: string | null) => void;
-  theme: 'light' | 'dark';
-  toggleTheme: () => void;
-  themeStyle: ThemeStyle;
-  setThemeStyle: (style: ThemeStyle) => void;
 
-  // Auth & Family Onboarding
-  loginDemo: (memberId?: string) => void;
+  // Sign-in & family onboarding
+  startDemo: () => void;
   logout: () => Promise<void>;
   switchMember: (memberId: string) => void;
-  registerNewFamily: (familyName: string, parentName: string, email: string) => void;
-  createInvitation: (
-    email: string,
-    displayName: string,
-    role: MemberRole,
-    ageGroup: 'adult' | 'teen' | 'child'
-  ) => Invitation;
-  acceptInvitation: (token: string, displayName: string, email: string) => boolean;
-  updateMemberRoleAndPerms: (
-    memberId: string,
-    role: MemberRole,
-    permissions: MemberPermissions
-  ) => void;
+  registerNewFamily: (familyName: string, yourName: string) => Promise<string | null>;
+  acceptInvitation: (token: string, yourName: string) => Promise<string | null>;
+  createInvitation: (displayName: string, role: MemberRole, ageGroup: AgeGroup) => Invitation;
+  updateMemberRoleAndPerms: (memberId: string, role: MemberRole, permissions: MemberPermissions) => void;
 
   // Tasks
   addTask: (task: Omit<TaskItem, 'id' | 'familyId' | 'createdAt'>) => void;
@@ -93,7 +122,7 @@ interface AppContextValue {
   deleteJournalEntry: (id: string) => void;
   getVisibleJournalEntries: (viewer?: FamilyMember) => JournalEntry[];
 
-  // Notifications & Settings
+  // Notifications & settings
   notifications: AppNotification[];
   markNotificationRead: (id: string) => void;
   updateNotificationPrefs: (patch: Partial<NotificationPreferences>) => void;
@@ -104,78 +133,292 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-function loadInitialState(): FamilyCommandState {
+const newId = (prefix: string) =>
+  `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+function emptyState(): FamilyCommandState {
+  return {
+    family: { id: '', name: '', createdBy: '', createdAt: new Date().toISOString() },
+    members: [],
+    invitations: [],
+    tasks: [],
+    events: [],
+    goals: [],
+    habits: [],
+    habitLogs: [],
+    journalEntries: [],
+    activityFeed: [],
+    notificationPrefs: {},
+  };
+}
+
+const PLACEHOLDER_MEMBER: FamilyMember = {
+  id: 'me',
+  familyId: '',
+  email: '',
+  displayName: 'You',
+  role: 'parent',
+  ageGroup: 'adult',
+  avatarColor: MEMBER_COLORS[0],
+  avatarEmoji: '🙂',
+  permissions: { canAssignTasks: true, canCreateFamilyEvents: true, canInvite: true },
+  createdAt: new Date(0).toISOString(),
+};
+
+function loadDemoState(): FamilyCommandState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      return JSON.parse(raw) as FamilyCommandState;
-    }
+    const raw = localStorage.getItem(DEMO_STATE_KEY);
+    if (raw) return JSON.parse(raw) as FamilyCommandState;
   } catch {
     // ignore corrupt storage
   }
   return createSampleFamilyState();
 }
 
+function readCloudCache(): CloudCache | null {
+  try {
+    const raw = localStorage.getItem(CLOUD_CACHE_KEY);
+    return raw ? (JSON.parse(raw) as CloudCache) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Re-applies local, not-yet-synced changes on top of fresh server state. */
+function rebase(server: FamilyCommandState, local: Diff): FamilyCommandState {
+  let next = server;
+  for (const it of local.upserts) {
+    next = applyRemoteChange(next, {
+      type: 'upsert',
+      row: { family_id: server.family.id, kind: it.kind, item_id: it.id, data: it.data },
+    });
+  }
+  for (const it of local.deletes) {
+    next = applyRemoteChange(next, { type: 'delete', kind: it.kind, id: it.id });
+  }
+  return next;
+}
+
+function readInviteFromUrl(): string | null {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('invite') || params.get('token');
+    if (token) {
+      localStorage.setItem(INVITE_KEY, token);
+      params.delete('invite');
+      params.delete('token');
+      const q = params.toString();
+      window.history.replaceState(null, '', window.location.pathname + (q ? `?${q}` : ''));
+      return token;
+    }
+    return localStorage.getItem(INVITE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<FamilyCommandState>(loadInitialState);
-  const [activeMemberId, setActiveMemberId] = useState<string>(() => {
-    return localStorage.getItem(ACTIVE_MEMBER_KEY) || 'mem-elena';
-  });
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return localStorage.getItem(AUTH_SESSION_KEY) === 'true';
-  });
-  const [supabaseSession, setSupabaseSession] = useState<Session | null>(null);
+  const [mode, setMode] = useState<AppMode>('loading');
+  const [state, setState] = useState<FamilyCommandState>(emptyState);
+  const [session, setSession] = useState<Session | null>(null);
+  const [sessionReady, setSessionReady] = useState(!isSupabaseConfigured);
+  const [membership, setMembership] = useState<Membership | null>(null);
+  const [demoMemberId, setDemoMemberId] = useState<string>(
+    () => localStorage.getItem(DEMO_MEMBER_KEY) || 'mem-elena'
+  );
+  const [pendingInvite, setPendingInvite] = useState<string | null>(readInviteFromUrl);
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [inspectingMemberId, setInspectingMemberId] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
-  const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncTick, setSyncTick] = useState(0);
   const [readNotificationIds, setReadNotificationIds] = useState<Set<string>>(new Set());
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    return (localStorage.getItem(THEME_KEY) as 'light' | 'dark') || 'dark';
-  });
-  const [themeStyle, setThemeStyle] = useState<ThemeStyle>(() => {
-    const saved = localStorage.getItem(STYLE_KEY);
-    if (saved === 'obsidian' || saved === 'aurora' || saved === 'nordic') return saved;
-    return 'obsidian';
-  });
 
-  // Theme & style attribute sync
+  // Last state the server confirmed; the diff against it is what still needs sending.
+  const syncedRef = useRef<FamilyCommandState | null>(null);
+  const pushingRef = useRef(false);
+  const stateRef = useRef(state);
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'dark') root.classList.add('dark');
-    else root.classList.remove('dark');
-    root.setAttribute('data-style', themeStyle);
-    localStorage.setItem(THEME_KEY, theme);
-    localStorage.setItem(STYLE_KEY, themeStyle);
-  }, [theme, themeStyle]);
-
-  // Persist state & broadcast to other tabs
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      const bc = new BroadcastChannel('fcc_sync');
-      bc.postMessage({ type: 'STATE_UPDATED', state });
-      bc.close();
-    } catch {
-      // ignore
-    }
+    stateRef.current = state;
   }, [state]);
 
+  const isDemo = mode === 'demo';
+  const isCloud = mode === 'cloud';
+  const userId = session?.user?.id ?? null;
+  const familyId = membership?.familyId ?? null;
+
+  // ---- Auth session ------------------------------------------------------
   useEffect(() => {
-    const bc = new BroadcastChannel('fcc_sync');
-    bc.onmessage = (event) => {
-      if (event.data?.type === 'STATE_UPDATED' && event.data.state) {
-        setState(event.data.state);
-      }
-    };
-    return () => bc.close();
+    if (!isSupabaseConfigured) return;
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setSessionReady(true);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
+      setSession(s);
+      setSessionReady(true);
+    });
+    return () => sub.subscription.unsubscribe();
   }, []);
 
-  // Online / offline listeners
+  // ---- Load the family for the signed-in user ----------------------------
+  const loadCloud = useCallback(async (uid: string) => {
+    const mem = await fetchMembership(uid);
+    if (!mem) {
+      setMembership(null);
+      syncedRef.current = null;
+      localStorage.removeItem(CLOUD_CACHE_KEY);
+      setMode('onboarding');
+      return;
+    }
+    const server = await fetchFamilyState(mem.familyId);
+    const cache = readCloudCache();
+    let next = server;
+    if (cache && cache.userId === uid && cache.membership.familyId === mem.familyId) {
+      const local = diffStates(cache.synced, cache.state);
+      // Without a confirmed base every local record would look new; only rebase real edits.
+      if (cache.synced && diffSize(local) > 0) next = rebase(server, local);
+    }
+    if (!next.notificationPrefs[mem.memberId]) {
+      next = { ...next, notificationPrefs: { ...next.notificationPrefs, [mem.memberId]: DEFAULT_PREFS } };
+    }
+    syncedRef.current = server;
+    setMembership(mem);
+    setState(next);
+    setMode('cloud');
+    setSyncTick((t) => t + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!sessionReady) return;
+    if (!userId) {
+      setMembership(null);
+      syncedRef.current = null;
+      if (localStorage.getItem(DEMO_FLAG_KEY) === 'true') {
+        setState(loadDemoState());
+        setMode('demo');
+      } else {
+        setMode('signed_out');
+      }
+      return;
+    }
+    // Signed in: show cached data straight away, then refresh from the server.
+    localStorage.removeItem(DEMO_FLAG_KEY);
+    const cache = readCloudCache();
+    if (cache && cache.userId === userId) {
+      syncedRef.current = cache.synced;
+      setMembership(cache.membership);
+      setState(cache.state);
+      setMode('cloud');
+    } else {
+      setMode('loading');
+    }
+    loadCloud(userId).catch((err) => {
+      if (!(cache && cache.userId === userId)) {
+        setSyncError(isNetworkError(err) ? 'You are offline. Connect to load your family.' : 'Could not load your family. Please try again.');
+        setMode('onboarding');
+      }
+    });
+  }, [sessionReady, userId, loadCloud]);
+
+  // ---- Persist ------------------------------------------------------------
+  useEffect(() => {
+    if (mode === 'demo') {
+      try {
+        localStorage.setItem(DEMO_STATE_KEY, JSON.stringify(state));
+      } catch {
+        // storage full: keep working in memory
+      }
+    } else if (mode === 'cloud' && userId && membership) {
+      try {
+        const cache: CloudCache = { userId, membership, state, synced: syncedRef.current };
+        localStorage.setItem(CLOUD_CACHE_KEY, JSON.stringify(cache));
+      } catch {
+        // storage full: keep working in memory
+      }
+    }
+  }, [state, mode, userId, membership, syncTick]);
+
+  // ---- Push local changes (debounced) -------------------------------------
+  useEffect(() => {
+    if (mode !== 'cloud' || !familyId) {
+      setPendingSyncCount(0);
+      return;
+    }
+    const pending = diffSize(diffStates(syncedRef.current, state));
+    setPendingSyncCount(pending);
+    if (pending === 0 || !isOnline) return;
+    const timer = window.setTimeout(async () => {
+      if (pushingRef.current) return;
+      pushingRef.current = true;
+      const snapshot = stateRef.current;
+      const diff = diffStates(syncedRef.current, snapshot);
+      try {
+        await pushDiff(familyId, diff);
+        syncedRef.current = snapshot;
+        setSyncError(null);
+      } catch (err) {
+        if (isNetworkError(err)) {
+          setSyncError(null);
+        } else {
+          // The server refused (for example a permission rule): reload its version.
+          setSyncError('Some changes could not be saved and were undone.');
+          if (userId) await loadCloud(userId).catch(() => undefined);
+        }
+      } finally {
+        pushingRef.current = false;
+        setSyncTick((t) => t + 1);
+      }
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [state, mode, familyId, isOnline, syncTick, userId, loadCloud]);
+
+  // ---- Live updates from other family members -----------------------------
+  useEffect(() => {
+    if (mode !== 'cloud' || !familyId) return;
+    const channel = supabase
+      .channel(`fam-${familyId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'fam_items', filter: `family_id=eq.${familyId}` },
+        (payload) => {
+          const change =
+            payload.eventType === 'DELETE'
+              ? {
+                  type: 'delete' as const,
+                  kind: (payload.old as ItemRow).kind as ItemKind,
+                  id: (payload.old as ItemRow).item_id,
+                }
+              : { type: 'upsert' as const, row: payload.new as ItemRow };
+          if (change.type === 'delete' && !change.kind) return;
+          if (syncedRef.current) syncedRef.current = applyRemoteChange(syncedRef.current, change);
+          setState((prev) => applyRemoteChange(prev, change));
+        }
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [mode, familyId]);
+
+  // Refresh when the app comes back to the foreground.
+  useEffect(() => {
+    if (mode !== 'cloud' || !userId) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine && !pushingRef.current) {
+        loadCloud(userId).catch(() => undefined);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [mode, userId, loadCloud]);
+
+  // Online / offline
   useEffect(() => {
     const onOnline = () => {
       setIsOnline(true);
-      setPendingSyncCount(0);
+      setSyncTick((t) => t + 1);
     };
     const onOffline = () => setIsOnline(false);
     window.addEventListener('online', onOnline);
@@ -186,30 +429,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  // Supabase Auth session listener if configured
-  useEffect(() => {
-    if (!isSupabaseConfigured || !supabase) return;
-    supabase.auth.getSession().then(({ data }) => {
-      setSupabaseSession(data.session);
-      if (data.session) setIsAuthenticated(true);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSupabaseSession(session);
-      if (session) setIsAuthenticated(true);
-    });
-    return () => sub.subscription.unsubscribe();
-  }, []);
-
+  // ---- Current member -----------------------------------------------------
   const currentMember = useMemo(() => {
-    return (
-      state.members.find((m) => m.id === activeMemberId) ||
-      state.members[0]
-    );
-  }, [state.members, activeMemberId]);
+    const id = isDemo ? demoMemberId : membership?.memberId;
+    return state.members.find((m) => m.id === id) || state.members[0] || PLACEHOLDER_MEMBER;
+  }, [state.members, isDemo, demoMemberId, membership]);
 
-  const recordOfflineMutation = () => {
-    if (!isOnline) setPendingSyncCount((c) => c + 1);
-  };
+  const userEmail = session?.user?.email ?? null;
 
   const pushActivity = (
     prev: FamilyCommandState,
@@ -220,7 +446,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     entityId?: string
   ): ActivityFeedItem[] => {
     const item: ActivityFeedItem = {
-      id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: newId('act'),
       familyId: prev.family.id,
       actorId,
       actionType,
@@ -232,101 +458,94 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return [item, ...prev.activityFeed].slice(0, 50);
   };
 
-  const loginDemo = (memberId?: string) => {
-    if (memberId) {
-      setActiveMemberId(memberId);
-      localStorage.setItem(ACTIVE_MEMBER_KEY, memberId);
-    }
-    setIsAuthenticated(true);
-    localStorage.setItem(AUTH_SESSION_KEY, 'true');
+  // ---- Sign-in & onboarding -----------------------------------------------
+  const startDemo = () => {
+    localStorage.setItem(DEMO_FLAG_KEY, 'true');
+    setState(loadDemoState());
+    setActiveTab('home');
+    setMode('demo');
   };
 
   const logout = async () => {
-    if (isSupabaseConfigured) {
+    if (isDemo) {
+      localStorage.removeItem(DEMO_FLAG_KEY);
+      setMode('signed_out');
+    } else {
       await signOutSupabase();
+      localStorage.removeItem(CLOUD_CACHE_KEY);
+      syncedRef.current = null;
+      setSession(null);
+      setMembership(null);
+      setMode('signed_out');
     }
-    setIsAuthenticated(false);
-    localStorage.removeItem(AUTH_SESSION_KEY);
-    setInspectingMemberId(null);
-  };
-
-  const switchMember = (memberId: string) => {
-    setActiveMemberId(memberId);
-    localStorage.setItem(ACTIVE_MEMBER_KEY, memberId);
+    setState(emptyState());
     setInspectingMemberId(null);
     setActiveTab('home');
   };
 
-  const registerNewFamily = (familyName: string, parentName: string, email: string) => {
-    const now = new Date().toISOString();
-    const familyId = `fam-${Date.now()}`;
-    const parentId = `mem-${Date.now()}`;
-    const newParent: FamilyMember = {
-      id: parentId,
-      familyId,
-      email,
-      displayName: parentName,
-      role: 'parent',
-      ageGroup: 'adult',
-      avatarColor: '#4F46E5',
-      avatarEmoji: '👩🏽',
-      permissions: { canAssignTasks: true, canCreateFamilyEvents: true, canInvite: true },
-      createdAt: now,
-    };
-    setState({
-      family: { id: familyId, name: familyName, createdBy: parentId, createdAt: now },
-      members: [newParent],
-      invitations: [],
-      tasks: [],
-      events: [],
-      goals: [],
-      habits: [],
-      habitLogs: [],
-      journalEntries: [],
-      activityFeed: [
-        {
-          id: `act-${Date.now()}`,
-          familyId,
-          actorId: parentId,
-          actionType: 'member_joined',
-          entityType: 'member',
-          summary: `${parentName} created ${familyName}`,
-          createdAt: now,
-        },
-      ],
-      notificationPrefs: {
-        [parentId]: {
-          taskReminders: true,
-          overdueAlerts: true,
-          eventReminders: true,
-          dailyPlanning: true,
-          journalReminders: true,
-          weeklySummary: true,
-          parentCompletionAlerts: true,
-          pushEnabled: false,
-        },
-      },
-    });
-    loginDemo(parentId);
+  const switchMember = (memberId: string) => {
+    if (!isDemo) return;
+    setDemoMemberId(memberId);
+    localStorage.setItem(DEMO_MEMBER_KEY, memberId);
+    setInspectingMemberId(null);
+    setActiveTab('home');
   };
 
-  const createInvitation = (
-    email: string,
-    displayName: string,
-    role: MemberRole,
-    ageGroup: 'adult' | 'teen' | 'child'
-  ): Invitation => {
+  const buildMember = (displayName: string, index: number) => ({
+    id: newId('mem'),
+    email: userEmail || '',
+    displayName: displayName.trim().slice(0, 40),
+    ageGroup: 'adult' as AgeGroup,
+    avatarColor: MEMBER_COLORS[index % MEMBER_COLORS.length],
+    avatarEmoji: MEMBER_EMOJIS[index % MEMBER_EMOJIS.length],
+    permissions: { canAssignTasks: true, canCreateFamilyEvents: true, canInvite: true },
+    createdAt: new Date().toISOString(),
+  });
+
+  const friendlyError = (err: unknown, fallback: string) =>
+    isNetworkError(err) ? 'You are offline. Connect and try again.' : fallback;
+
+  const registerNewFamily = async (familyName: string, yourName: string): Promise<string | null> => {
+    if (!userId) return 'Please sign in first.';
+    try {
+      await createFamily(familyName, buildMember(yourName, 0));
+      await loadCloud(userId);
+      return null;
+    } catch (err) {
+      return friendlyError(err, 'Could not create the family. Please try again.');
+    }
+  };
+
+  const acceptInvitation = async (token: string, yourName: string): Promise<string | null> => {
+    if (!userId) return 'Please sign in first.';
+    try {
+      const member = buildMember(yourName, Math.floor(Math.random() * MEMBER_COLORS.length));
+      member.permissions = { canAssignTasks: false, canCreateFamilyEvents: true, canInvite: false };
+      await acceptInvite(token, yourName, member);
+      localStorage.removeItem(INVITE_KEY);
+      setPendingInvite(null);
+      await loadCloud(userId);
+      return null;
+    } catch (err) {
+      return friendlyError(err, 'That invite code is not valid or has expired.');
+    }
+  };
+
+  const createInvitation = (displayName: string, role: MemberRole, ageGroup: AgeGroup): Invitation => {
+    const token = Array.from(crypto.getRandomValues(new Uint8Array(6)))
+      .map((b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32])
+      .join('');
     const inv: Invitation = {
-      id: `inv-${Date.now()}`,
+      id: newId('inv'),
       familyId: state.family.id,
-      email,
+      email: '',
       displayName,
       role,
       ageGroup,
-      token: `fcc-${Math.random().toString(36).slice(2, 10)}`,
+      token,
       status: 'pending',
       invitedBy: currentMember.id,
-      expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(),
+      expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(),
       createdAt: new Date().toISOString(),
     };
     setState((prev) => ({
@@ -337,71 +556,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         currentMember.id,
         'member_joined',
         'member',
-        `${currentMember.displayName} invited ${displayName} (${role})`,
+        `${currentMember.displayName} invited ${displayName}`,
         inv.id
       ),
     }));
     return inv;
   };
 
-  const acceptInvitation = (token: string, displayName: string, email: string): boolean => {
-    const inv = state.invitations.find((i) => i.token === token && i.status === 'pending');
-    if (!inv) return false;
-    const newId = `mem-${Date.now()}`;
-    const emojis = ['🧑🏽', '👧🏽', '👦🏽', '👩🏽', '👨🏽'];
-    const colors = ['#4F46E5', '#EC4899', '#10B981', '#F59E0B', '#0EA5E9'];
-    const member: FamilyMember = {
-      id: newId,
-      familyId: state.family.id,
-      email: email || inv.email,
-      displayName: displayName || inv.displayName,
-      role: inv.role,
-      ageGroup: inv.ageGroup,
-      avatarColor: colors[state.members.length % colors.length],
-      avatarEmoji: emojis[state.members.length % emojis.length],
-      permissions: {
-        canAssignTasks: inv.role === 'parent',
-        canCreateFamilyEvents: true,
-        canInvite: inv.role === 'parent',
-      },
-      createdAt: new Date().toISOString(),
-    };
+  const updateMemberRoleAndPerms = (memberId: string, role: MemberRole, permissions: MemberPermissions) => {
+    const before = state.members.find((m) => m.id === memberId);
     setState((prev) => ({
       ...prev,
-      members: [...prev.members, member],
-      invitations: prev.invitations.map((i) =>
-        i.id === inv.id ? { ...i, status: 'accepted' } : i
-      ),
-      activityFeed: pushActivity(
-        prev,
-        newId,
-        'member_joined',
-        'member',
-        `${member.displayName} joined ${prev.family.name}!`,
-        newId
-      ),
+      members: prev.members.map((m) => (m.id === memberId ? { ...m, role, permissions } : m)),
     }));
-    loginDemo(newId);
-    return true;
-  };
-
-  const updateMemberRoleAndPerms = (
-    memberId: string,
-    role: MemberRole,
-    permissions: MemberPermissions
-  ) => {
-    setState((prev) => ({
-      ...prev,
-      members: prev.members.map((m) =>
-        m.id === memberId ? { ...m, role, permissions } : m
-      ),
-    }));
+    if (isCloud && familyId && before && before.role !== role) {
+      setMemberRole(familyId, memberId, role).catch(() =>
+        setSyncError('Could not change that role. Please try again.')
+      );
+    }
   };
 
   // Tasks CRUD
   const addTask = (task: Omit<TaskItem, 'id' | 'familyId' | 'createdAt'>) => {
-    recordOfflineMutation();
-    const id = `task-${Date.now()}`;
+    const id = newId('task');
     const newTask: TaskItem = {
       ...task,
       id,
@@ -423,7 +600,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateTask = (id: string, patch: Partial<TaskItem>) => {
-    recordOfflineMutation();
     setState((prev) => {
       const existing = prev.tasks.find((t) => t.id === id);
       const updated = prev.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t));
@@ -440,7 +616,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const setTaskStatus = (id: string, status: TaskStatus) => {
-    recordOfflineMutation();
     setState((prev) => {
       const target = prev.tasks.find((t) => t.id === id);
       const completedAt = status === 'completed' ? new Date().toISOString() : undefined;
@@ -463,7 +638,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const toggleSubtask = (taskId: string, subtaskId: string) => {
-    recordOfflineMutation();
     setState((prev) => ({
       ...prev,
       tasks: prev.tasks.map((t) =>
@@ -480,7 +654,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteTask = (id: string) => {
-    recordOfflineMutation();
     setState((prev) => ({
       ...prev,
       tasks: prev.tasks.filter((t) => t.id !== id),
@@ -489,8 +662,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Events CRUD
   const addEvent = (evt: Omit<CalendarEvent, 'id' | 'familyId' | 'createdAt'>) => {
-    recordOfflineMutation();
-    const id = `evt-${Date.now()}`;
+    const id = newId('evt');
     const newEvt: CalendarEvent = {
       ...evt,
       id,
@@ -514,7 +686,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateEvent = (id: string, patch: Partial<CalendarEvent>) => {
-    recordOfflineMutation();
     setState((prev) => ({
       ...prev,
       events: prev.events.map((e) => (e.id === id ? { ...e, ...patch } : e)),
@@ -522,7 +693,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteEvent = (id: string) => {
-    recordOfflineMutation();
     setState((prev) => ({
       ...prev,
       events: prev.events.filter((e) => e.id !== id),
@@ -541,8 +711,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Goals CRUD
   const addGoal = (goal: Omit<Goal, 'id' | 'familyId' | 'createdAt'>) => {
-    recordOfflineMutation();
-    const id = `goal-${Date.now()}`;
+    const id = newId('goal');
     const newGoal: Goal = {
       ...goal,
       id,
@@ -564,7 +733,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateGoalProgress = (id: string, currentValue: number) => {
-    recordOfflineMutation();
     setState((prev) => {
       const target = prev.goals.find((g) => g.id === id);
       const isDone = target ? currentValue >= target.targetValue : false;
@@ -594,7 +762,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteGoal = (id: string) => {
-    recordOfflineMutation();
     setState((prev) => ({
       ...prev,
       goals: prev.goals.filter((g) => g.id !== id),
@@ -603,8 +770,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Habits CRUD
   const addHabit = (habit: Omit<Habit, 'id' | 'familyId' | 'createdAt'>) => {
-    recordOfflineMutation();
-    const id = `hab-${Date.now()}`;
+    const id = newId('hab');
     setState((prev) => ({
       ...prev,
       habits: [...prev.habits, { ...habit, id, familyId: prev.family.id, createdAt: new Date().toISOString() }],
@@ -612,7 +778,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const toggleHabitDate = (habitId: string, dateISO: string, ownerId: string) => {
-    recordOfflineMutation();
     setState((prev) => {
       const existing = prev.habitLogs.find(
         (l) => l.habitId === habitId && l.loggedDate === dateISO
@@ -628,7 +793,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         habitLogs: [
           ...prev.habitLogs,
           {
-            id: `hl-${Date.now()}`,
+            id: newId('hl'),
             habitId,
             familyId: prev.family.id,
             ownerId,
@@ -642,7 +807,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteHabit = (id: string) => {
-    recordOfflineMutation();
     setState((prev) => ({
       ...prev,
       habits: prev.habits.filter((h) => h.id !== id),
@@ -654,7 +818,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const saveJournalEntry = (
     entry: Omit<JournalEntry, 'id' | 'familyId' | 'createdAt' | 'updatedAt'> & { id?: string }
   ) => {
-    recordOfflineMutation();
     const now = new Date().toISOString();
     setState((prev) => {
       if (entry.id) {
@@ -665,7 +828,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ),
         };
       }
-      const id = `j-${Date.now()}`;
+      const id = newId('j');
       const newEntry: JournalEntry = {
         ...entry,
         id,
@@ -690,7 +853,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteJournalEntry = (id: string) => {
-    recordOfflineMutation();
     setState((prev) => ({
       ...prev,
       journalEntries: prev.journalEntries.filter((j) => j.id !== id),
@@ -790,7 +952,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const exportBackupJSON = () => JSON.stringify(state, null, 2);
 
+  // Restoring replaces everything, so it is only offered in the demo.
   const restoreBackupJSON = (json: string): boolean => {
+    if (!isDemo) return false;
     try {
       const parsed = JSON.parse(json) as FamilyCommandState;
       if (!parsed.family || !Array.isArray(parsed.members)) return false;
@@ -802,37 +966,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const resetDemoData = () => {
+    if (!isDemo) return;
     const fresh = createSampleFamilyState();
     setState(fresh);
-    setActiveMemberId(fresh.members[0].id);
-    localStorage.setItem(ACTIVE_MEMBER_KEY, fresh.members[0].id);
+    setDemoMemberId(fresh.members[0].id);
+    localStorage.setItem(DEMO_MEMBER_KEY, fresh.members[0].id);
   };
-
-  const toggleTheme = () => setTheme((t) => (t === 'light' ? 'dark' : 'light'));
 
   return (
     <AppContext.Provider
       value={{
+        mode,
+        isDemo,
         state,
         currentMember,
-        isAuthenticated,
-        supabaseSession,
+        userEmail,
         isOnline,
         pendingSyncCount,
+        syncError,
+        pendingInvite,
         activeTab,
         setActiveTab,
         inspectingMemberId,
         setInspectingMemberId,
-        theme,
-        toggleTheme,
-        themeStyle,
-        setThemeStyle,
-        loginDemo,
+        startDemo,
         logout,
         switchMember,
         registerNewFamily,
-        createInvitation,
         acceptInvitation,
+        createInvitation,
         updateMemberRoleAndPerms,
         addTask,
         updateTask,
@@ -865,6 +1027,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useApp() {
   const ctx = useContext(AppContext);
   if (!ctx) throw new Error('useApp must be used inside AppProvider');

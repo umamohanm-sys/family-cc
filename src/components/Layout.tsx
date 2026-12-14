@@ -1,66 +1,58 @@
 import React, { useEffect, useState } from 'react';
 import {
-  BarChart3,
   Bell,
   BookOpen,
   Calendar,
   CheckSquare,
+  CloudOff,
   Download,
   Eye,
   Home,
   LogOut,
-  Menu,
-  Moon,
-  Palette,
   Settings,
-  Sun,
   Target,
   Users,
-  Wifi,
-  WifiOff,
   X,
 } from 'lucide-react';
-import { useApp, type ThemeStyle } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import type { NavTab } from '../types';
+import { Footer } from './Footer';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-const PRIMARY_NAV: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+const NAV: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'home', label: 'Today', icon: Home },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare },
   { id: 'calendar', label: 'Calendar', icon: Calendar },
   { id: 'goals', label: 'Goals', icon: Target },
   { id: 'journal', label: 'Journal', icon: BookOpen },
   { id: 'family', label: 'Family', icon: Users },
-  { id: 'reports', label: 'Reports', icon: BarChart3 },
 ];
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const {
     state,
     currentMember,
+    isDemo,
+    userEmail,
     activeTab,
     setActiveTab,
     inspectingMemberId,
     setInspectingMemberId,
     switchMember,
     logout,
-    theme,
-    toggleTheme,
-    themeStyle,
-    setThemeStyle,
     isOnline,
     pendingSyncCount,
+    syncError,
     notifications,
     markNotificationRead,
   } = useApp();
 
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   useEffect(() => {
@@ -72,164 +64,124 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
+  // Close popovers on Escape.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setNotifOpen(false);
+        setProfileOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const unreadCount = notifications.filter((n) => !n.read).length;
   const inspectedMember = inspectingMemberId
     ? state.members.find((m) => m.id === inspectingMemberId)
     : null;
 
-  const handleInstall = async () => {
-    if (!installPrompt) return;
-    await installPrompt.prompt();
-    setInstallPrompt(null);
+  const go = (tab: NavTab) => {
+    setActiveTab(tab);
+    if (tab !== 'home') setInspectingMemberId(null);
+    window.scrollTo({ top: 0 });
   };
 
-  return (
-    <div className="min-h-dvh flex flex-col text-slate-900 dark:text-zinc-100">
-      {/* Sleek Top Command Navigation */}
-      <header className="sticky top-0 z-30 surface-sidebar border-b">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          {/* Left: Brand */}
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open menu"
-              className="btn-tactile lg:hidden p-2 -ml-2 rounded-xl text-slate-600 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <button
-              onClick={() => {
-                setActiveTab('home');
-                setInspectingMemberId(null);
-              }}
-              className="flex items-center gap-2.5 text-left min-w-0"
-            >
-              <div className="w-8 h-8 rounded-xl accent-bg flex items-center justify-center text-xs font-extrabold shrink-0">
-                FC
-              </div>
-              <div className="hidden sm:block min-w-0">
-                <div className="text-sm font-bold tracking-tight truncate">
-                  {state.family.name}
-                </div>
-              </div>
-            </button>
-          </div>
+  const iconBtn = 'btn-tactile relative p-2.5 rounded-full text-slate-600 hover:bg-slate-100';
 
-          {/* Center: Desktop Segmented Pill Nav */}
-          <nav className="hidden lg:flex items-center gap-1 p-1 rounded-2xl bg-black/[0.04] dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.06]">
-            {PRIMARY_NAV.map((item) => {
-              const Icon = item.icon;
+  return (
+    <div className="min-h-dvh flex flex-col">
+      <header className="sticky top-0 z-30 surface-sidebar border-b">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <button onClick={() => go('home')} className="flex items-center gap-2.5 min-w-0 text-left">
+            <img src="/icons/favicon-64.png" alt="" className="w-8 h-8 rounded-xl shrink-0" />
+            <span className="font-display text-base font-bold tracking-tight truncate">
+              {state.family.name || 'Zen Family'}
+            </span>
+          </button>
+
+          <nav aria-label="Main" className="hidden lg:flex items-center gap-1">
+            {NAV.map((item) => {
               const active = activeTab === item.id;
               return (
                 <button
                   key={item.id}
-                  onClick={() => {
-                    setActiveTab(item.id);
-                    if (item.id !== 'home') setInspectingMemberId(null);
-                  }}
-                  className={`btn-tactile flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold ${
-                    active
-                      ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                  onClick={() => go(item.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`btn-tactile px-4 py-2 rounded-full text-sm font-semibold ${
+                    active ? 'bg-zen-ink text-white' : 'text-slate-600 hover:bg-slate-100'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${active ? 'accent-text' : ''}`} />
-                  <span>{item.label}</span>
+                  {item.label}
                 </button>
               );
             })}
           </nav>
 
-          {/* Right: Sync, Theme, Notifications, Avatar Switcher */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            {!isOnline && (
-              <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 text-[11px] font-semibold tabular-nums">
-                <WifiOff className="w-3 h-3" />
-                <span>{pendingSyncCount}</span>
-              </div>
-            )}
-            {isOnline && (
-              <div
-                title="Synced"
-                className="hidden xl:flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium text-emerald-600 dark:text-emerald-400"
+          <div className="flex items-center gap-1">
+            {(!isOnline || pendingSyncCount > 0 || syncError) && (
+              <span
+                title={syncError || (isOnline ? 'Saving…' : 'Offline — changes will sync when you reconnect')}
+                className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                  syncError ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'
+                }`}
               >
-                <Wifi className="w-3 h-3" />
-              </div>
+                <CloudOff className="w-3.5 h-3.5" />
+                {syncError ? 'Not saved' : isOnline ? 'Saving' : 'Offline'}
+              </span>
             )}
 
             {installPrompt && (
               <button
-                onClick={handleInstall}
-                className="btn-tactile flex items-center gap-1.5 px-3 py-1.5 rounded-xl accent-bg text-xs font-semibold"
+                onClick={async () => {
+                  await installPrompt.prompt();
+                  setInstallPrompt(null);
+                }}
+                aria-label="Install app"
+                className={iconBtn}
               >
-                <Download className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Install</span>
+                <Download className="w-4 h-4" />
               </button>
             )}
 
-            {/* Compact Theme Style Cycle */}
-            <button
-              onClick={() => {
-                const order: ThemeStyle[] = ['obsidian', 'aurora', 'nordic'];
-                setThemeStyle(order[(order.indexOf(themeStyle) + 1) % order.length]);
-              }}
-              title={`Theme: ${themeStyle} (click to cycle)`}
-              className="btn-tactile p-2 rounded-xl text-slate-600 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] flex items-center gap-1.5 text-xs font-semibold capitalize"
-            >
-              <Palette className="w-4 h-4 accent-text" />
-              <span className="hidden xl:inline">{themeStyle}</span>
-            </button>
-
-            <button
-              onClick={toggleTheme}
-              aria-label="Toggle Light/Dark Mode"
-              className="btn-tactile p-2 rounded-xl text-slate-600 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
-            >
-              {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-            </button>
-
-            {/* Notifications */}
             <div className="relative">
               <button
                 onClick={() => {
                   setNotifOpen((o) => !o);
-                  setProfileMenuOpen(false);
+                  setProfileOpen(false);
                 }}
-                aria-label="Notifications"
-                className="btn-tactile relative p-2 rounded-xl text-slate-600 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
+                aria-label={`Notifications${unreadCount ? ` (${unreadCount} unread)` : ''}`}
+                aria-expanded={notifOpen}
+                className={iconBtn}
               >
                 <Bell className="w-4 h-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500" />
+                  <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-zen-coral" />
                 )}
               </button>
 
               {notifOpen && (
-                <div className="animate-surface-enter origin-top-right fixed sm:absolute right-4 sm:right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] surface-card p-3 z-50">
-                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-black/[0.06] dark:border-white/[0.07]">
-                    <span className="text-xs font-bold text-slate-500 dark:text-zinc-400 tabular-nums">
-                      Notifications ({unreadCount})
-                    </span>
-                    <button onClick={() => setNotifOpen(false)}>
+                <div className="animate-surface-enter origin-top-right fixed sm:absolute right-4 sm:right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] surface-card p-3 z-50 shadow-xl">
+                  <div className="flex items-center justify-between px-1.5 pb-2">
+                    <span className="text-sm font-bold">Notifications</span>
+                    <button onClick={() => setNotifOpen(false)} aria-label="Close">
                       <X className="w-4 h-4 text-slate-400" />
                     </button>
                   </div>
-                  <div className="max-h-72 overflow-y-auto space-y-1.5">
+                  <div className="max-h-72 overflow-y-auto space-y-1">
                     {notifications.length === 0 ? (
-                      <p className="text-xs text-slate-500 py-6 text-center">All caught up!</p>
+                      <p className="text-xs text-slate-500 py-6 text-center">All caught up</p>
                     ) : (
                       notifications.map((n) => (
                         <button
                           key={n.id}
                           onClick={() => markNotificationRead(n.id)}
-                          className={`btn-tactile w-full text-left p-2.5 rounded-xl text-xs ${
-                            n.read
-                              ? 'opacity-60 hover:opacity-100'
-                              : 'accent-soft-bg font-medium'
+                          className={`btn-tactile w-full text-left px-3 py-2.5 rounded-2xl text-xs ${
+                            n.read ? 'text-slate-500' : 'bg-zen-sand'
                           }`}
                         >
-                          <div className="font-semibold">{n.title}</div>
-                          <div className="text-[11px] opacity-80 mt-0.5">{n.body}</div>
+                          <div className="font-semibold text-slate-900">{n.title}</div>
+                          <div className="mt-0.5">{n.body}</div>
                         </button>
                       ))
                     )}
@@ -238,66 +190,69 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               )}
             </div>
 
-            {/* Active Profile Pill + Switcher Popover */}
             <div className="relative">
               <button
                 onClick={() => {
-                  setProfileMenuOpen((o) => !o);
+                  setProfileOpen((o) => !o);
                   setNotifOpen(false);
                 }}
-                className="btn-tactile flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-black/[0.04] dark:bg-white/[0.07] border border-black/[0.06] dark:border-white/[0.08] text-xs font-semibold"
+                aria-label="Profile menu"
+                aria-expanded={profileOpen}
+                className="btn-tactile flex items-center gap-2 pl-1 pr-1 sm:pr-3 py-1 rounded-full hover:bg-slate-100 text-sm font-semibold"
               >
                 <span
-                  className="w-6 h-6 rounded-full flex items-center justify-center text-sm"
-                  style={{ backgroundColor: `${currentMember.avatarColor}28` }}
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-base"
+                  style={{ backgroundColor: `${currentMember.avatarColor}26` }}
                 >
                   {currentMember.avatarEmoji}
                 </span>
                 <span className="hidden sm:inline">{currentMember.displayName}</span>
               </button>
 
-              {profileMenuOpen && (
-                <div className="animate-surface-enter origin-top-right fixed sm:absolute right-4 sm:right-0 mt-2 w-64 surface-card p-3 z-50 space-y-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-1.5">
-                    Switch Family Member
-                  </div>
-                  <div className="space-y-1">
-                    {state.members.map((m) => (
-                      <button
-                        key={m.id}
-                        onClick={() => {
-                          switchMember(m.id);
-                          setProfileMenuOpen(false);
-                        }}
-                        className={`btn-tactile w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold ${
-                          m.id === currentMember.id
-                            ? 'accent-soft-bg accent-text'
-                            : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2">
-                          <span className="text-base">{m.avatarEmoji}</span>
-                          <span>{m.displayName}</span>
-                        </span>
-                        <span className="text-[10px] opacity-65 capitalize">{m.role}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.07] flex gap-1.5">
+              {profileOpen && (
+                <div className="animate-surface-enter origin-top-right fixed sm:absolute right-4 sm:right-0 mt-2 w-64 surface-card p-3 z-50 space-y-2 shadow-xl">
+                  {isDemo ? (
+                    <>
+                      <div className="text-xs font-semibold text-slate-500 px-2">Demo — view as</div>
+                      <div className="space-y-0.5">
+                        {state.members.map((m) => (
+                          <button
+                            key={m.id}
+                            onClick={() => {
+                              switchMember(m.id);
+                              setProfileOpen(false);
+                            }}
+                            className={`btn-tactile w-full flex items-center gap-2 px-2.5 py-2 rounded-full text-sm font-semibold ${
+                              m.id === currentMember.id ? 'bg-zen-peach' : 'hover:bg-slate-100'
+                            }`}
+                          >
+                            <span>{m.avatarEmoji}</span>
+                            <span>{m.displayName}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="px-2 pb-1">
+                      <div className="text-sm font-bold">{currentMember.displayName}</div>
+                      {userEmail && <div className="text-xs text-slate-500 truncate">{userEmail}</div>}
+                    </div>
+                  )}
+                  <div className="pt-2 border-t border-slate-200 space-y-0.5">
                     <button
                       onClick={() => {
-                        setActiveTab('settings');
-                        setProfileMenuOpen(false);
+                        go('settings');
+                        setProfileOpen(false);
                       }}
-                      className="btn-tactile flex-1 py-2 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] text-xs font-semibold flex items-center justify-center gap-1.5"
+                      className="btn-tactile w-full flex items-center gap-2 px-2.5 py-2 rounded-full text-sm font-medium hover:bg-slate-100"
                     >
-                      <Settings className="w-3.5 h-3.5" /> Settings
+                      <Settings className="w-4 h-4" /> Settings
                     </button>
                     <button
                       onClick={logout}
-                      className="btn-tactile px-3 py-2 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center justify-center gap-1"
+                      className="btn-tactile w-full flex items-center gap-2 px-2.5 py-2 rounded-full text-sm font-medium text-rose-700 hover:bg-rose-50"
                     >
-                      <LogOut className="w-3.5 h-3.5" />
+                      <LogOut className="w-4 h-4" /> {isDemo ? 'Exit demo' : 'Sign out'}
                     </button>
                   </div>
                 </div>
@@ -307,43 +262,47 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         </div>
       </header>
 
-      {/* Parent Inspection Banner */}
+      {isDemo && (
+        <div className="bg-zen-sand text-xs text-slate-700 px-4 py-2 text-center">
+          You’re exploring a demo family. Nothing here is saved to the cloud.
+        </div>
+      )}
+
       {inspectedMember && (
-        <div className="accent-bg px-4 sm:px-6 py-2 text-xs flex items-center justify-between">
-          <div className="max-w-7xl mx-auto w-full flex items-center justify-between">
-            <div className="flex items-center gap-2">
+        <div className="bg-zen-peach px-4 sm:px-6 py-2 text-sm">
+          <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
+            <span className="flex items-center gap-2">
               <Eye className="w-4 h-4 shrink-0" />
-              <span>
-                Viewing <strong>{inspectedMember.displayName}&apos;s</strong> workspace (private
-                journal entries remain protected).
-              </span>
-            </div>
+              Viewing <strong>{inspectedMember.displayName}</strong>’s day
+            </span>
             <button
               onClick={() => setInspectingMemberId(null)}
-              className="btn-tactile px-2.5 py-1 rounded-lg bg-black/15 hover:bg-black/25 font-semibold text-xs"
+              className="btn-tactile btn-ghost px-3 py-1 text-xs font-semibold"
             >
-              Exit View
+              Done
             </button>
           </div>
         </div>
       )}
 
-      {/* Breathable Main Canvas */}
-      <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 max-w-7xl w-full mx-auto pb-24 lg:pb-10">
-        {children}
-      </main>
+      <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 max-w-6xl w-full mx-auto">{children}</main>
 
-      {/* Mobile Floating Dock */}
-      <nav className="lg:hidden fixed bottom-3 inset-x-3 h-16 rounded-2xl surface-sidebar border shadow-xl flex justify-around items-center px-2 z-30">
-        {PRIMARY_NAV.slice(0, 5).map((item) => {
+      <Footer className="pb-28 lg:pb-5" />
+
+      <nav
+        aria-label="Main"
+        className="lg:hidden fixed bottom-3 inset-x-3 h-16 rounded-full surface-sidebar border shadow-lg flex justify-around items-center px-1.5 z-30"
+      >
+        {NAV.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
           return (
             <button
               key={item.id}
-              onClick={() => setActiveTab(item.id)}
-              className={`btn-tactile flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-[10px] font-semibold ${
-                active ? 'accent-text accent-soft-bg' : 'text-slate-500 dark:text-zinc-400'
+              onClick={() => go(item.id)}
+              aria-current={active ? 'page' : undefined}
+              className={`btn-tactile flex flex-col items-center justify-center gap-0.5 w-14 h-12 rounded-full text-[10px] font-semibold ${
+                active ? 'bg-zen-ink text-white' : 'text-slate-500'
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -352,48 +311,6 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           );
         })}
       </nav>
-
-      {/* Mobile Full Navigation Drawer */}
-      {mobileMenuOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
-          <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <div className="relative w-72 max-w-[85vw] surface-sidebar border-r h-full p-4 flex flex-col z-10">
-            <div className="flex items-center justify-between pb-4 border-b border-black/[0.06] dark:border-white/[0.07]">
-              <span className="font-bold text-sm">{state.family.name}</span>
-              <button onClick={() => setMobileMenuOpen(false)}>
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="flex-1 py-3 space-y-1 overflow-y-auto">
-              {[...PRIMARY_NAV, { id: 'settings' as NavTab, label: 'Settings', icon: Settings }].map(
-                (item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => {
-                        setActiveTab(item.id);
-                        setMobileMenuOpen(false);
-                      }}
-                      className={`btn-tactile w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium ${
-                        activeTab === item.id
-                          ? 'accent-soft-bg accent-text font-semibold'
-                          : 'text-slate-600 dark:text-zinc-300'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                }
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

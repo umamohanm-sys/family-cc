@@ -25,7 +25,6 @@ export type NavTab =
   | 'goals'
   | 'journal'
   | 'family'
-  | 'reports'
   | 'settings';
 
 export interface MemberPermissions {
