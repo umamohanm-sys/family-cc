@@ -159,7 +159,7 @@ export function getZenAuthUrl(returnTo?: string): string {
     returnTo ||
     (typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin + window.location.search
-      : 'https://family.zenstudios.io');
+      : 'https://functionalfamily.zenstudios.io');
   const u = new URL(ZEN_AUTH_ORIGIN + '/');
   u.searchParams.set('redirect_to', redirectTo);
   u.searchParams.set('app', APP_NAME);

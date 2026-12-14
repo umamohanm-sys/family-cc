@@ -10,7 +10,7 @@
   },
   "routes": [
     {
-      "pattern": "family.zenstudios.io",
+      "pattern": "functionalfamily.zenstudios.io",
       "custom_domain": true
     }
   ]
