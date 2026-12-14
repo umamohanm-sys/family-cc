@@ -151,7 +151,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   },
 });
 
-export const APP_NAME = 'Zen Family';
+export const APP_NAME = 'Functional Family';
 
 /** Zen Auth sign-in page; it returns the user here with a session cookie shared by all Zen apps. */
 export function getZenAuthUrl(returnTo?: string): string {

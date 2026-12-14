@@ -96,7 +96,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           <button onClick={() => go('home')} className="flex items-center gap-2.5 min-w-0 text-left">
             <img src="/icons/favicon-64.png" alt="" className="w-8 h-8 rounded-xl shrink-0" />
             <span className="font-display text-base font-bold tracking-tight truncate">
-              {state.family.name || 'Zen Family'}
+              {state.family.name || 'Functional Family'}
             </span>
           </button>
 

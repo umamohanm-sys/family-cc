@@ -3,7 +3,7 @@ import React from 'react';
 const LINKS = [
   { href: 'https://zenstudios.io/#way', label: 'About' },
   { href: 'https://zenstudios.io/privacy', label: 'Privacy' },
-  { href: 'https://zenstudios.io/contact?app=Zen+Family', label: 'Contact' },
+  { href: 'https://zenstudios.io/contact?app=Functional+Family', label: 'Contact' },
   { href: 'https://zenstudios.io/support', label: 'Support Us', strong: true },
 ];
 

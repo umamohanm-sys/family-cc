@@ -1,4 +1,4 @@
--- Zen Family: shared-project schema (Supabase project rqrncajjwzsvvguvglxq).
+-- Functional Family: shared-project schema (Supabase project rqrncajjwzsvvguvglxq).
 -- Every row in fam_items is one record (task, event, goal, journal entry, ...)
 -- stored as JSON. Row-level security keeps each family's data to its members,
 -- and keeps journal entries private unless the author shares them.

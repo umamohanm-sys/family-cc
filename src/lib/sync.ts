@@ -1,4 +1,4 @@
-// Cloud sync for Zen Family.
+// Cloud sync for Functional Family.
 //
 // The app keeps one FamilyCommandState object in memory. In the cloud every
 // record (task, event, goal, journal entry, ...) is one row of public.fam_items,

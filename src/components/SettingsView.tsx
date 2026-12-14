@@ -56,7 +56,7 @@ export const SettingsView: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `zen-family-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `functional-family-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -66,7 +66,7 @@ export const SettingsView: React.FC = () => {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      setStatusMsg(restoreBackupJSON(String(reader.result || '')) ? 'Backup restored.' : 'That file isn’t a Zen Family backup.');
+      setStatusMsg(restoreBackupJSON(String(reader.result || '')) ? 'Backup restored.' : 'That file isn’t a Functional Family backup.');
     };
     reader.readAsText(file);
   };

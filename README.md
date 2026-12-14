@@ -1,4 +1,4 @@
-# Zen Family
+# Functional Family
 
 Shared tasks, one family calendar, goals and habits, and a private journal for every member of the family. Part of [Zen Studios](https://zenstudios.io).
 
@@ -28,7 +28,7 @@ npm run build    # type-check + production build into dist/
 
 ## Deploying
 
-Cloudflare Worker **`zen-family`** (static assets, see `wrangler.jsonc`) on the custom domain `family.zenstudios.io`. Workers Builds deploys on every push to `main`.
+Cloudflare Worker **`functional-family`** (static assets, see `wrangler.jsonc`) on the custom domain `family.zenstudios.io`. Workers Builds deploys on every push to `main`.
 
 ## Design
 

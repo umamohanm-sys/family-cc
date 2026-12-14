@@ -16,7 +16,7 @@ const AppShell: React.FC = () => {
   if (mode === 'loading') {
     return (
       <div className="min-h-dvh grid place-items-center" role="status">
-        <img src="/icons/icon-192.png" alt="Loading Zen Family" className="w-16 h-16 rounded-2xl animate-pulse" />
+        <img src="/icons/icon-192.png" alt="Loading Functional Family" className="w-16 h-16 rounded-2xl animate-pulse" />
       </div>
     );
   }

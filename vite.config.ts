@@ -11,8 +11,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'icons/*.png'],
       manifest: {
-        name: 'Zen Family',
-        short_name: 'Zen Family',
+        name: 'Functional Family',
+        short_name: 'Family',
         description: 'Shared tasks, calendar, habits and private journals for the whole family.',
         theme_color: '#FCFBF8',
         background_color: '#FCFBF8',

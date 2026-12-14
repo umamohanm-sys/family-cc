@@ -7,7 +7,7 @@ import { Footer } from './Footer';
 const Brand: React.FC = () => (
   <div className="flex items-center gap-2.5">
     <img src="/icons/favicon-64.png" alt="" className="w-9 h-9 rounded-xl" />
-    <span className="font-display text-lg font-bold tracking-tight">Zen Family</span>
+    <span className="font-display text-lg font-bold tracking-tight">Functional Family</span>
   </div>
 );
 
