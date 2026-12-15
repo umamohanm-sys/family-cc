@@ -20,6 +20,7 @@ import type {
 } from '../types';
 import { createSampleFamilyState } from '../data/sampleData';
 import { isSupabaseConfigured, signOutSupabase, supabase } from '../lib/supabase';
+import { disablePush } from '../lib/push';
 import {
   acceptInvite,
   applyRemoteChange,
@@ -474,6 +475,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       localStorage.removeItem(DEMO_FLAG_KEY);
       setMode('signed_out');
     } else {
+      // Stop notifications for this account on this device before signing out.
+      await disablePush().catch(() => undefined);
       await signOutSupabase();
       localStorage.removeItem(CLOUD_CACHE_KEY);
       localStorage.removeItem('zenfamily_chat_cache_v1');

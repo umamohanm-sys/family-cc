@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Download, RefreshCw, Upload } from 'lucide-react';
 import { DEFAULT_PREFS, useApp } from '../context/AppContext';
+import { PushSettingsCard } from './PushControls';
 import type { MemberRole, NotificationPreferences } from '../types';
 
 const Toggle: React.FC<{ label: string; checked: boolean; onChange: (v: boolean) => void }> = ({
@@ -36,20 +37,6 @@ export const SettingsView: React.FC = () => {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const prefs: NotificationPreferences = state.notificationPrefs[currentMember.id] || DEFAULT_PREFS;
   const isParent = currentMember.role === 'parent';
-
-  const handleEnablePush = async () => {
-    if (!('Notification' in window)) {
-      setStatusMsg('This browser doesn’t support notifications.');
-      return;
-    }
-    const res = await Notification.requestPermission();
-    if (res === 'granted') {
-      updateNotificationPrefs({ pushEnabled: true });
-      setStatusMsg('Notifications are on for this device.');
-    } else {
-      setStatusMsg('Notifications were blocked. You can allow them in your browser settings.');
-    }
-  };
 
   const handleDownload = () => {
     const blob = new Blob([exportBackupJSON()], { type: 'application/json' });
@@ -90,12 +77,12 @@ export const SettingsView: React.FC = () => {
         </p>
       )}
 
+      <PushSettingsCard />
+
       <section className="surface-card p-6">
-        <div className="flex items-center justify-between gap-3 pb-2">
+        <div className="pb-2">
           <h2 className="text-lg font-bold">Reminders</h2>
-          <button onClick={handleEnablePush} className="btn-tactile btn-ghost px-4 py-2 text-xs font-semibold">
-            {prefs.pushEnabled ? 'Notifications on' : 'Turn on notifications'}
-          </button>
+          <p className="text-xs text-slate-500 mt-1">Shown under the bell at the top of the app.</p>
         </div>
         <div className="divide-y divide-slate-100">
           {reminders.map((item) => (

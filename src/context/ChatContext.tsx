@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { useApp } from './AppContext';
 import { supabase } from '../lib/supabase';
 import { isNetworkError } from '../lib/sync';
+import { refreshPush } from '../lib/push';
 import {
   FAMILY_CONVERSATION,
   INITIAL_LOAD,
@@ -54,6 +55,9 @@ interface ChatContextValue {
   markRead: (conversation: ConversationId) => void;
   hasEarlier: (conversation: ConversationId) => boolean;
   loadEarlier: (conversation: ConversationId) => Promise<void>;
+  /** A conversation to open, from a tapped notification. ChatView clears it. */
+  openRequest: ConversationId | null;
+  clearOpenRequest: () => void;
 }
 
 const ChatContext = createContext<ChatContextValue | null>(null);
@@ -108,7 +112,7 @@ const latestConfirmed = (messages: ChatMessage[], conversation: ConversationId) 
 };
 
 export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { mode, isDemo, familyId, userId, currentMember, isOnline } = useApp();
+  const { mode, isDemo, familyId, userId, currentMember, isOnline, setActiveTab } = useApp();
   const me = currentMember.id;
   const isCloud = mode === 'cloud' && !!familyId && !!userId;
 
@@ -119,6 +123,35 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loadError, setLoadError] = useState<string | null>(null);
   const [initialWasFull, setInitialWasFull] = useState(false);
   const [exhausted, setExhausted] = useState<Set<ConversationId>>(new Set());
+
+  // ---- Opening a chat from a notification ---------------------------------
+  const [openRequest, setOpenRequest] = useState<ConversationId | null>(() => {
+    const conv = new URLSearchParams(window.location.search).get('chat');
+    return conv && (conv === FAMILY_CONVERSATION || conv.startsWith('dm:')) ? conv : null;
+  });
+  useEffect(() => {
+    if (!openRequest) return;
+    setActiveTab('chat');
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('chat')) {
+      url.searchParams.delete('chat');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+  }, [openRequest, setActiveTab]);
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type === 'open-chat' && typeof e.data.conversation === 'string') setOpenRequest(e.data.conversation);
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, []);
+  const clearOpenRequest = useCallback(() => setOpenRequest(null), []);
+
+  // Keep this device's notification subscription current.
+  useEffect(() => {
+    if (isCloud && familyId) refreshPush(familyId).catch(() => undefined);
+  }, [isCloud, familyId]);
 
   const messagesRef = useRef(messages);
   useEffect(() => {
@@ -319,6 +352,13 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return n;
   }, [visible, me, myReads]);
 
+  // Unread count on the Home Screen icon, where supported.
+  useEffect(() => {
+    const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    if (!nav.setAppBadge || !isCloud) return;
+    (totalUnread > 0 ? nav.setAppBadge(totalUnread) : nav.clearAppBadge?.())?.catch(() => undefined);
+  }, [totalUnread, isCloud]);
+
   // ---- Older messages -------------------------------------------------------
   const hasEarlier = useCallback(
     (conversation: ConversationId) => isCloud && initialWasFull && !exhausted.has(conversation),
@@ -352,6 +392,8 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
         markRead,
         hasEarlier,
         loadEarlier,
+        openRequest,
+        clearOpenRequest,
       }}
     >
       {children}

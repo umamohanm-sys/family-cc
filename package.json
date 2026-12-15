@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "tsx tests/sync.test.ts && tsx tests/chat.test.ts"
+    "test": "tsx tests/sync.test.ts && tsx tests/chat.test.ts && tsx tests/webpush.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",

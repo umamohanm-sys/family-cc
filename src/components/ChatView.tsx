@@ -11,6 +11,7 @@ import {
   type ConversationId,
 } from '../lib/chat';
 import type { FamilyMember } from '../types';
+import { PushPrompt } from './PushControls';
 
 const GROUP_GAP_MS = 5 * 60_000;
 
@@ -70,9 +71,16 @@ const UnreadBadge: React.FC<{ n: number }> = ({ n }) =>
 
 export const ChatView: React.FC = () => {
   const { state, setActiveTab } = useApp();
-  const { me, messages, ready, loadError, unreadFor, markRead } = useChat();
+  const { me, messages, ready, loadError, unreadFor, markRead, openRequest, clearOpenRequest } = useChat();
   const isDesktop = useMediaQuery('(min-width: 1024px)');
-  const [active, setActive] = useState<ConversationId | null>(null);
+  const [active, setActive] = useState<ConversationId | null>(openRequest);
+
+  // A tapped notification asks for a particular chat.
+  useEffect(() => {
+    if (!openRequest) return;
+    setActive(openRequest);
+    clearOpenRequest();
+  }, [openRequest, clearOpenRequest]);
   const shown = active ?? (isDesktop ? FAMILY_CONVERSATION : null);
 
   const memberById = useMemo(() => new Map(state.members.map((m) => [m.id, m])), [state.members]);
@@ -156,6 +164,7 @@ export const ChatView: React.FC = () => {
           aria-label="Conversations"
           className={`${shown && !isDesktop ? 'hidden' : 'flex'} w-full lg:w-80 lg:border-r border-slate-200 flex-col min-h-0`}
         >
+          <PushPrompt />
           <ul className="flex-1 overflow-y-auto p-2 space-y-0.5">
             {row(
               FAMILY_CONVERSATION,
