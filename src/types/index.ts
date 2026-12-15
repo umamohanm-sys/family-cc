@@ -22,6 +22,7 @@ export type NavTab =
   | 'home'
   | 'tasks'
   | 'calendar'
+  | 'chat'
   | 'goals'
   | 'journal'
   | 'family'

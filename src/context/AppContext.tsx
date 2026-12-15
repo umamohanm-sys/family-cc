@@ -74,6 +74,9 @@ interface AppContextValue {
   state: FamilyCommandState;
   currentMember: FamilyMember;
   userEmail: string | null;
+  /** Cloud mode only: the signed-in user and their family. */
+  userId: string | null;
+  familyId: string | null;
   isOnline: boolean;
   pendingSyncCount: number;
   syncError: string | null;
@@ -473,6 +476,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } else {
       await signOutSupabase();
       localStorage.removeItem(CLOUD_CACHE_KEY);
+      localStorage.removeItem('zenfamily_chat_cache_v1');
       syncedRef.current = null;
       setSession(null);
       setMembership(null);
@@ -981,6 +985,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         state,
         currentMember,
         userEmail,
+        userId,
+        familyId,
         isOnline,
         pendingSyncCount,
         syncError,

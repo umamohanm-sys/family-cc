@@ -9,12 +9,14 @@ import {
   Eye,
   Home,
   LogOut,
+  MessageCircle,
   Settings,
   Target,
   Users,
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useChat } from '../context/ChatContext';
 import type { NavTab } from '../types';
 import { Footer } from './Footer';
 
@@ -27,6 +29,7 @@ const NAV: { id: NavTab; label: string; icon: React.ComponentType<{ className?: 
   { id: 'home', label: 'Today', icon: Home },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare },
   { id: 'calendar', label: 'Calendar', icon: Calendar },
+  { id: 'chat', label: 'Chat', icon: MessageCircle },
   { id: 'goals', label: 'Goals', icon: Target },
   { id: 'journal', label: 'Journal', icon: BookOpen },
   { id: 'family', label: 'Family', icon: Users },
@@ -50,6 +53,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     notifications,
     markNotificationRead,
   } = useApp();
+  const { totalUnread: chatUnread } = useChat();
 
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -108,11 +112,17 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   key={item.id}
                   onClick={() => go(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`btn-tactile px-4 py-2 rounded-full text-sm font-semibold ${
+                  aria-label={item.id === 'chat' && chatUnread ? `Chat (${chatUnread} unread)` : undefined}
+                  className={`btn-tactile relative px-4 py-2 rounded-full text-sm font-semibold ${
                     active ? 'bg-zen-ink text-white' : 'text-slate-600 hover:bg-slate-100'
                   }`}
                 >
                   {item.label}
+                  {item.id === 'chat' && chatUnread > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-zen-coral text-white text-[10px] font-bold flex items-center justify-center">
+                      {chatUnread > 9 ? '9+' : chatUnread}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -291,7 +301,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
       <nav
         aria-label="Main"
-        className="lg:hidden fixed bottom-3 inset-x-3 h-16 rounded-full surface-sidebar border shadow-lg flex justify-around items-center px-1.5 z-30"
+        className="lg:hidden fixed bottom-3 inset-x-3 h-16 rounded-full surface-sidebar border shadow-lg flex justify-around items-center gap-0.5 px-1.5 z-30"
       >
         {NAV.map((item) => {
           const Icon = item.icon;
@@ -301,11 +311,17 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               key={item.id}
               onClick={() => go(item.id)}
               aria-current={active ? 'page' : undefined}
-              className={`btn-tactile flex flex-col items-center justify-center gap-0.5 w-14 h-12 rounded-full text-[10px] font-semibold ${
+              aria-label={item.id === 'chat' && chatUnread ? `Chat (${chatUnread} unread)` : undefined}
+              className={`btn-tactile relative flex-1 max-w-14 flex flex-col items-center justify-center gap-0.5 h-12 rounded-full text-[10px] font-semibold ${
                 active ? 'bg-zen-ink text-white' : 'text-slate-500'
               }`}
             >
               <Icon className="w-4 h-4" />
+              {item.id === 'chat' && chatUnread > 0 && (
+                <span className="absolute top-1 right-1.5 min-w-4 h-4 px-1 rounded-full bg-zen-coral text-white text-[10px] font-bold flex items-center justify-center">
+                  {chatUnread > 9 ? '9+' : chatUnread}
+                </span>
+              )}
               <span>{item.label}</span>
             </button>
           );

@@ -14,6 +14,7 @@ Live at **https://functionalfamily.zenstudios.io** (once deployed).
   - `fam_items` — every task, event, goal, habit, journal entry, etc., one JSON row each
 - **Privacy is enforced by the database**, not just the app: row-level security limits each family's rows to its members, and a journal entry is readable only by its author unless it is shared with parents or the whole family. Only parents can change members, invitations or the family name.
 - **Sync.** The app keeps a local copy (works offline), sends only the records that changed, and receives other members' changes live through Supabase Realtime.
+- **Chat.** A family group chat plus one-to-one chats between any two members, in `fam_messages` (and `fam_chat_reads` for unread counts), defined in [`supabase/chat.sql`](supabase/chat.sql). One-to-one chats are visible only to the two people in them, parents included. Messages arrive live through Supabase Realtime; people can delete (unsend) their own messages but not edit them. A message sent offline shows "Not sent" and is resent when the connection returns.
 - **Demo.** "Try the demo" loads a sample family that stays in the browser and is never uploaded.
 
 ## Development

@@ -9,6 +9,8 @@ import { GoalsHabitsView } from './components/GoalsHabitsView';
 import { JournalView } from './components/JournalView';
 import { FamilyView } from './components/FamilyView';
 import { SettingsView } from './components/SettingsView';
+import { ChatView } from './components/ChatView';
+import { ChatProvider } from './context/ChatContext';
 
 const AppShell: React.FC = () => {
   const { mode, activeTab } = useApp();
@@ -24,15 +26,18 @@ const AppShell: React.FC = () => {
   if (mode === 'onboarding') return <OnboardingScreen />;
 
   return (
-    <Layout>
-      {activeTab === 'home' && <HomeDashboard />}
-      {activeTab === 'tasks' && <TasksView />}
-      {activeTab === 'calendar' && <CalendarView />}
-      {activeTab === 'goals' && <GoalsHabitsView />}
-      {activeTab === 'journal' && <JournalView />}
-      {activeTab === 'family' && <FamilyView />}
-      {activeTab === 'settings' && <SettingsView />}
-    </Layout>
+    <ChatProvider>
+      <Layout>
+        {activeTab === 'home' && <HomeDashboard />}
+        {activeTab === 'tasks' && <TasksView />}
+        {activeTab === 'calendar' && <CalendarView />}
+        {activeTab === 'chat' && <ChatView />}
+        {activeTab === 'goals' && <GoalsHabitsView />}
+        {activeTab === 'journal' && <JournalView />}
+        {activeTab === 'family' && <FamilyView />}
+        {activeTab === 'settings' && <SettingsView />}
+      </Layout>
+    </ChatProvider>
   );
 };
 
