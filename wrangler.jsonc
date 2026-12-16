@@ -1,12 +1,22 @@
 {
   "name": "functional-family",
   "compatibility_date": "2026-12-14",
+  // The worker serves the MCP server (/mcp) and hands everything else to the static app.
+  "main": "worker/index.ts",
   "observability": {
     "enabled": true
   },
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/mcp", "/mcp/*", "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/*"]
+  },
+  "vars": {
+    "SUPABASE_URL": "https://rqrncajjwzsvvguvglxq.supabase.co",
+    // Public anon key (the same one the app ships); every MCP request also carries the user's own token.
+    "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJxcm5jYWpqd3pzdnZndXZnbHhxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc5NDI2NTMsImV4cCI6MjEwMzUxODY1M30.hAAVzaDW6lUtVECVTUs5CSSRADMhLKOxAR01tYL_jdA",
+    "PUBLIC_ORIGIN": "https://functionalfamily.zenstudios.io"
   },
   "routes": [
     {

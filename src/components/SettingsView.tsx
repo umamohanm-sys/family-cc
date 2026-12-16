@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Download, RefreshCw, Upload } from 'lucide-react';
 import { DEFAULT_PREFS, useApp } from '../context/AppContext';
 import { PushSettingsCard } from './PushControls';
+import { AssistantsCard } from './AssistantsCard';
 import type { MemberRole, NotificationPreferences } from '../types';
 
 const Toggle: React.FC<{ label: string; checked: boolean; onChange: (v: boolean) => void }> = ({
@@ -78,6 +79,8 @@ export const SettingsView: React.FC = () => {
       )}
 
       <PushSettingsCard />
+
+      <AssistantsCard />
 
       <section className="surface-card p-6">
         <div className="pb-2">
