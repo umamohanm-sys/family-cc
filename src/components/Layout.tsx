@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useChat } from '../context/ChatContext';
+import { useLearningUsage } from '../lib/learningApps';
+import { todayISO } from '../utils/dateUtils';
 import type { NavTab } from '../types';
 import { Footer } from './Footer';
 
@@ -52,8 +54,12 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     syncError,
     notifications,
     markNotificationRead,
+    mode,
+    familyId,
   } = useApp();
   const { totalUnread: chatUnread } = useChat();
+  // When the app opens, tick habits whose learning app already reached 5 minutes today.
+  useLearningUsage(todayISO(), mode === 'cloud' && !!familyId);
 
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);

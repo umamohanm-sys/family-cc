@@ -790,9 +790,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         (l) => l.habitId === habitId && l.loggedDate === dateISO
       );
       if (existing) {
+        // Remove every check-in for that day (one may have come from a learning app).
         return {
           ...prev,
-          habitLogs: prev.habitLogs.filter((l) => l.id !== existing.id),
+          habitLogs: prev.habitLogs.filter((l) => !(l.habitId === habitId && l.loggedDate === dateISO)),
         };
       }
       return {

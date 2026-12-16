@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Award, Check, Flame, Plus, Trash2 } from 'lucide-react';
+import { Award, Check, ExternalLink, Flame, Plus, Trash2 } from 'lucide-react';
+import { AUTO_MINUTES, LEARNING_APPS, learningApp, useLearningUsage, type LearningApp } from '../lib/learningApps';
 import { useApp } from '../context/AppContext';
 import type { GoalScope } from '../types';
 import { addDaysISO, calculateStreak, todayISO } from '../utils/dateUtils';
@@ -14,6 +15,8 @@ export const GoalsHabitsView: React.FC = () => {
     addHabit,
     toggleHabitDate,
     deleteHabit,
+    mode,
+    familyId,
   } = useApp();
 
   const [goalScopeFilter, setGoalScopeFilter] = useState<'all' | GoalScope>('all');
@@ -34,6 +37,23 @@ export const GoalsHabitsView: React.FC = () => {
     .filter((g) => (goalScopeFilter === 'all' ? true : g.scope === goalScopeFilter));
 
   const myHabits = state.habits.filter((h) => h.ownerId === currentMember.id);
+  const isCloud = mode === 'cloud' && !!familyId;
+  const learningUsage = useLearningUsage(today, isCloud);
+  const linkedApps = new Set(myHabits.map((h) => h.linkedApp).filter(Boolean));
+  const suggestions = LEARNING_APPS.filter((a) => !linkedApps.has(a.id));
+
+  const addLearningHabit = (app: LearningApp) => {
+    addHabit({
+      ownerId: currentMember.id,
+      title: app.habit,
+      icon: app.icon,
+      color: currentMember.avatarColor,
+      targetFrequency: 'daily',
+      targetCount: 1,
+      linkedApp: app.id,
+    });
+    setShowHabitForm(false);
+  };
 
   const handleAddGoal = (e: React.FormEvent) => {
     e.preventDefault();
@@ -257,6 +277,26 @@ export const GoalsHabitsView: React.FC = () => {
             >
               Add Habit
             </button>
+            {suggestions.length > 0 && (
+              <div className="w-full pt-1">
+                <p className="text-xs font-semibold mb-1.5">Or pick a Zen Studios learning app</p>
+                <p className="text-xs text-slate-500 mb-2">
+                  Checks itself off after {AUTO_MINUTES} minutes in the app that day, when you’re signed in with the same account.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {suggestions.map((app) => (
+                    <button
+                      key={app.id}
+                      type="button"
+                      onClick={() => addLearningHabit(app)}
+                      className="btn-tactile btn-ghost px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5"
+                    >
+                      <span aria-hidden>{app.icon}</span> {app.habit}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </form>
         )}
 
@@ -296,7 +336,11 @@ export const GoalsHabitsView: React.FC = () => {
                     return (
                       <tr key={h.id} className="hover:bg-[#FAF9F6]">
                         <td className="p-4">
-                          <span className="text-sm font-semibold">{h.title}</span>
+                          <span className="text-sm font-semibold">
+                            {h.linkedApp && <span aria-hidden className="mr-1.5">{h.icon}</span>}
+                            {h.title}
+                          </span>
+                          <LinkedAppNote appId={h.linkedApp} seconds={learningUsage[h.linkedApp!]} isCloud={isCloud} done={loggedSet.has(today)} />
                         </td>
                         <td className="p-4 text-center">
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-xs font-bold tabular-nums">
@@ -338,5 +382,33 @@ export const GoalsHabitsView: React.FC = () => {
         </div>
       </section>
     </div>
+  );
+};
+
+/** Under a linked habit: today's minutes in its learning app and a link to open it. */
+const LinkedAppNote: React.FC<{ appId?: string; seconds?: number; isCloud: boolean; done: boolean }> = ({
+  appId,
+  seconds,
+  isCloud,
+  done,
+}) => {
+  const app = learningApp(appId);
+  if (!app) return null;
+  const minutes = Math.min(AUTO_MINUTES, Math.floor((seconds ?? 0) / 60));
+  let text = `Checks off after ${AUTO_MINUTES} min in ${app.name}`;
+  if (isCloud && !done) text = `${minutes} of ${AUTO_MINUTES} min in ${app.name} today`;
+  if (isCloud && done) text = `Done today · ${app.name}`;
+  return (
+    <span className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500 whitespace-nowrap">
+      {text}
+      <a
+        href={app.url}
+        target="_blank"
+        rel="noopener"
+        className="inline-flex items-center gap-0.5 font-semibold text-zen-coral-strong hover:underline"
+      >
+        Open <ExternalLink className="w-3 h-3" aria-hidden />
+      </a>
+    </span>
   );
 };

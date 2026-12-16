@@ -69,6 +69,7 @@ interface Habit {
   icon: string;
   targetFrequency: string;
   targetCount: number;
+  linkedApp?: string;
 }
 interface HabitLog {
   id: string;
@@ -104,6 +105,14 @@ const PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
 const TASK_CATEGORIES = ['Chores', 'Homework', 'Reading', 'Exercise', 'Health', 'Errands', 'Personal', 'Family'];
 const EVENT_CATEGORIES = ['School', 'Sports', 'Music', 'Medical', 'Outing', 'Birthday', 'Deadline', 'Family'];
 const MOODS = ['amazing', 'good', 'okay', 'tired', 'stressed'];
+const LEARNING_APP_NAMES: Record<string, string> = {
+  learntamil: 'Learn Tamil',
+  learnhindi: 'Learn Hindi',
+  learntelugu: 'Learn Telugu',
+  learnkannada: 'Learn Kannada',
+  learncoding: 'Zen Code',
+  testme: 'Zen Test',
+};
 const VISIBILITIES = ['private', 'parent_accessible', 'family_shared'] as const;
 
 const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -661,6 +670,9 @@ export const TOOLS: ToolDef[] = [
             title: h.title,
             owner: f.name(h.ownerId),
             target: `${h.targetCount}× ${h.targetFrequency}`,
+            ...(h.linkedApp && LEARNING_APP_NAMES[h.linkedApp]
+              ? { checksOffAutomatically: `after 5 minutes in ${LEARNING_APP_NAMES[h.linkedApp]}` }
+              : {}),
             doneOn: logs
               .map((l) => l.data)
               .filter((l) => l.habitId === h.id && l.completed && l.loggedDate <= end)

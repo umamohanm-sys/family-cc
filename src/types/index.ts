@@ -1,3 +1,4 @@
+import type { LearningAppId } from '../lib/learningApps';
 export type MemberRole = 'parent' | 'member';
 export type AgeGroup = 'adult' | 'teen' | 'child';
 
@@ -148,6 +149,8 @@ export interface Habit {
   targetFrequency: 'daily' | 'weekly';
   targetCount: number;
   createdAt: string;
+  /** Zen Studios learning app that checks this habit off after 5 minutes of use in a day. */
+  linkedApp?: LearningAppId;
 }
 
 export interface HabitLog {
@@ -158,6 +161,8 @@ export interface HabitLog {
   loggedDate: string; // YYYY-MM-DD
   completed: boolean;
   count: number;
+  /** Set when a learning app checked it off automatically. */
+  source?: string;
 }
 
 export interface JournalEntry {

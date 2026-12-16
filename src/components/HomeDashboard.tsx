@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, Check, MapPin, Plus, Repeat } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { AUTO_MINUTES, learningApp } from '../lib/learningApps';
 import { calculateStreak, formatFriendlyDate, formatTime12h, todayISO } from '../utils/dateUtils';
 
 const greeting = () => {
@@ -201,7 +202,11 @@ export const HomeDashboard: React.FC = () => {
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold truncate">{h.title}</span>
                         <span className="text-xs text-slate-500 tabular-nums">
-                          {streak > 0 ? `${streak} day streak` : 'Tap when done'}
+                          {streak > 0
+                            ? `${streak} day streak`
+                            : learningApp(h.linkedApp)
+                              ? `Auto after ${AUTO_MINUTES} min in ${learningApp(h.linkedApp)!.name}`
+                              : 'Tap when done'}
                         </span>
                       </span>
                       {doneToday && <Check className="w-4 h-4 text-teal-600 shrink-0" />}
